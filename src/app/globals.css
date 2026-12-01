@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+
+  --color-navy: #0f2a3d;
+  --color-navy-2: #1c3d54;
+  --color-navy-muted: #b8c7d3;
+  --color-teal: #0f5c5c;
+  --color-teal-dark: #0a4040;
+  --color-teal-soft: #f2f9f8;
+  --color-ink: #14213d;
+  --color-muted: #4a5a6a;
+  --color-faint: #6b7a89;
+  --color-line: #dde3e9;
+  --color-line-soft: #eef2f5;
+  --color-canvas: #f4f6f8;
+
+  --color-flag-green: #2e7d32;
+  --color-flag-green-bg: #e7f4ea;
+  --color-flag-green-fg: #1e5b2a;
+  --color-flag-yellow: #c9a100;
+  --color-flag-yellow-bg: #fbf3d5;
+  --color-flag-yellow-fg: #6b5200;
+  --color-flag-amber: #e06a1b;
+  --color-flag-amber-bg: #fdebdd;
+  --color-flag-amber-fg: #8a3a0b;
+  --color-flag-purple: #7c3aed;
+  --color-flag-purple-bg: #efe8fb;
+  --color-flag-purple-fg: #4b1f9e;
+  --color-flag-red: #dc2626;
+  --color-flag-red-bg: #fce7e7;
+  --color-flag-red-fg: #8f1d1d;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+dialog::backdrop {
+  background: rgb(15 42 61 / 0.55);
+}
