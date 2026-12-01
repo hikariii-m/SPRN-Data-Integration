@@ -7,4 +7,4 @@
 5. The audit log is append-only: no code path may update or delete an entry, and every change writes one.
 6. No real tenant data and no real or full IC number, anywhere: code, seed data, logs, tests or chat.
 7. Never put a secret in code, the repo or a `NEXT_PUBLIC_` variable; secrets live only in environment variables.
-8. Database changes go through generated migration files (`npm run db:generate`), rehearsed on a Neon branch. Never `drizzle-kit push`, and never touch production data. Propose; the owner approves.
+8. Once the database exists, database changes go through generated migration files (`npm run db:generate`), rehearsed on a Neon branch. Never `drizzle-kit push`, and never touch production data. Propose; the owner approves.

@@ -1,4 +1,4 @@
-# BRIEF: SPRN Socioeconomic Data Integration Module (MVP)  (one page, no more)
+# BRIEF: SPRN Socioeconomic Data Integration Module (MVP)
 
 ## Purpose
 For: Nurul, 35, a JPN PPR Housing Management / Operations Officer who handles tenant eligibility,
