@@ -99,4 +99,4 @@ PCHI = gross household income ÷ (adjusted household size + vulnerability weight
 3. **Weights:** adjusted household size and the eKasih/OKU vulnerability weight.
 4. **Purple over Red** precedence (§5, rule 1). Needs sign-off.
 5. **Sign-in and roles** are deferred; the manager role is a toggle. This should be the first ticket after the MVP, before any real data.
-6. **Brief update:** move "external database" from Out to In with the reason (a real append-only audit log), and add the never-break rules this file relies on.
+6. ~~Brief update~~ Done: `BRIEF.md` no longer rules out a database and lists the never-break rules this file relies on.

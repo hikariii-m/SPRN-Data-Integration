@@ -1,7 +1,7 @@
 # SPRN Socioeconomic Data Integration Module (MVP)
 
 Tenancy monitoring and allocation integrity for JPN-managed PPR, piloted on a
-modeled dataset for PPR Lembah Subang 2. See `architecture.md` and the project brief.
+modeled dataset for PPR Lembah Subang 2. See `BRIEF.md` and `architecture.md`.
 
 > **Prototype status.** Every tenant, name, IC reference and figure is synthetic.
 > Actions (referrals, overrides, approvals) update the screen but are not saved.
