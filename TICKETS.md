@@ -1,0 +1,40 @@
+# TICKETS: back-end build plan
+
+Read with `BRIEF.md`, `CLAUDE.md` and `DATABASE.md`. One ticket per branch, each under an hour, the app working
+after every one. Every ticket: discuss approach → owner OK → build on a branch → checks green → review by a
+different model (Sonnet) → fix → owner merges.
+
+## Status
+| # | Ticket | Status |
+| :- | :--- | :--- |
+| 0 | Housekeeping: BRIEF.md, CLAUDE.md, vercel.json (Next.js, sin1, Node 22), CI checks | Done |
+| — | Database design (`DATABASE.md`, reviewed) | Done |
+| 1 | Neon + Drizzle setup, two database roles, units / tenants / household_members, seed; dashboard and dossier read them from the database | Next |
+| 2 | audit_log with append-only trigger; audit page reads it | |
+| 3 | quarter_inputs, flag_snapshots, view current_flags; engine and dossier read from the database | |
+| 4 | Sync as one transaction, unique (scheme, quarter); writes snapshots, alerts and audit rows | |
+| 5 | Referrals: server-side validation, unique submit_key, audit row, shown as "submitted" | |
+| 6 | Override requests: reason required, raises a Manager alert | |
+| 7 | Manager decisions: conditional update, comment required to reject, prepared actions, role checked on the server | |
+| 8 | Role switch enforced on the server (toggle, no sign-in) | |
+| 9 | Bahasa Malaysia / English switch on every screen | |
+| 10 | Errors and logging pass; security checklist (book 4.4); smoke test (book 4.12) | |
+
+## Owner decisions so far
+- Build in web chats (no local machine); package installs allowed in Claude's network settings.
+- Neon via the Vercel Marketplace (Vercel-managed), AWS Singapore, connected to Production and Preview only.
+- Only the owner runs production migrations, after a rehearsal on a Neon branch.
+- Sonnet reviews each ticket's diff; the builder never reviews itself.
+- Vertical slices, in the order above.
+
+## How each ticket is checked (no secret ever enters a chat)
+| Check | Where | Database |
+| :--- | :--- | :--- |
+| While building | The chat | PGlite (Postgres inside the test process) |
+| On every pull request | GitHub Actions | A temporary Postgres service |
+| Click-through | Vercel preview | The Neon branch Vercel creates for that preview |
+| Live | Production | Neon main, migrated by the owner |
+
+## First steps of the first web-chat session
+1. `npm install`, commit `package-lock.json`, switch CI from `npm install` to `npm ci`.
+2. Then ticket 1, starting with "Let's discuss approach".

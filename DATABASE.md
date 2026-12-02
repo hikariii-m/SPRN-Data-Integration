@@ -1,0 +1,120 @@
+# DATABASE: SPRN Socioeconomic Data Integration Module (MVP)
+
+Design for tickets 1–8, from `BRIEF.md`. PostgreSQL on Neon, written as Drizzle code, changed only by
+generated migrations (house rule 8). Status: v1.0, approved by the owner after a six-question review by a second model.
+
+## The six questions (book 3.3)
+
+| Question | Answer |
+| :--- | :--- |
+| The things | Units, tenants, household members, quarterly agency data, sync runs, flag snapshots, referrals, overrides, Manager alerts, prepared actions, audit log |
+| The facts | Only what a screen or rule in the brief uses; listed per table below |
+| Relationships | A unit has one tenant (MVP); a tenant has many members, quarters, snapshots, referrals, overrides and alerts; referrals and overrides point at the snapshot they act on |
+| Must never happen | Database constraints, marked **⛔** below; nothing relies on app code alone where the database can enforce it |
+| Changes over time | Income, household, arrears and the thresholds: every flag is a **snapshot** of the inputs, the limit and the config version used |
+| Who sees each row | Officer and Manager see every row of the pilot site; tenants see nothing; no sign-in in the MVP, roles come from the server-side role switch |
+
+## Conventions
+- Every table has `id uuid primary key` and `created_at timestamptz not null default now()` unless noted.
+- Money is integer **sen**. Decimal weights (3.2 people) are integer **tenths** (32). Never floating point.
+- PCHI in sen = `round(income_sen × 10 ÷ (adjusted_size_tenths + vulnerability_tenths))`, half rounded up.
+- Closed lists are `text` + a `CHECK (col IN (…))`, not Postgres enums, so adding a value later is a one-line migration.
+- **Free-text columns** (notes, reasons, comments, audit detail) carry ⛔ `CHECK (col !~ '[0-9]{6}-?[0-9]{2}-?[0-9]{4}')`: no full IC number can be stored anywhere (house rule 6).
+
+## Tables
+
+**units**: `code text unique` (LS2-A-03-07) · `scheme text not null default 'LS2'` · `block` · `floor int` ·
+`monthly_rent_sen int` ⛔ > 0 (shown in the dossier)
+
+**tenants**: `unit_id → units, unique` (one current tenant per unit; later a partial unique on an `ended_on` column) ·
+`name` · `ic_ref text` ⛔ `~ '^SYN-[0-9]{4}-x{4}$'` (dropped deliberately if real data is ever approved) ·
+`lease_start date` · onboarding snapshot: `declared_income_sen` ⛔ ≥ 0, `declared_household_size` ⛔ ≥ 1
+
+**household_members** (current PADU picture, replaced by each sync): `tenant_id → tenants` · `role` HEAD / SPOUSE / ADULT / CHILD ·
+`birth_year int` · `oku boolean` · ⛔ exactly one HEAD per tenant (partial unique index)
+
+**quarter_inputs** (agency data as received, never edited): `tenant_id` · `quarter text` ⛔ `~ '^[0-9]{4}-Q[1-4]$'` ·
+`income_sen` · `ekasih` NONE / MISKIN / MISKIN_TEGAR · `arrears_sen` · `arrears_months` ⛔ all ≥ 0 ·
+⛔ unique (tenant_id, quarter)
+
+**sync_runs** (never edited): `scheme text` · `quarter text` · `run_by_role` ⛔ = OFFICER · `started_at`, `finished_at` ·
+⛔ **unique (scheme, quarter)**: the same quarter cannot be synced twice (book 3.4)
+
+**flag_snapshots** (the engine's result, never edited or recomputed): `tenant_id` · `quarter` · `sync_run_id → sync_runs` ·
+inputs used: `income_sen`, `adjusted_size_tenths`, `vulnerability_tenths`, `arrears_months`, household counts
+(`adults`, `children`, `oku_members`) · rule used: `limit_sen`, `config_version` · result: `pchi_sen`,
+`quarters_over_limit`, `flag` · `reasons jsonb` (reason **codes** + numbers, shown in BM or English) ·
+⛔ unique (tenant_id, quarter)
+
+**referrals** (never edited): `tenant_id` · `flag_snapshot_id → flag_snapshots` (the flag it acted on) · `agency`
+⛔ one of the four routes in the brief · `requests text[]` ⛔ not empty · `notes` ⛔ ≥ 10 characters, no IC ·
+`created_by_role` · `submit_key uuid` ⛔ **unique**: a double-clicked Submit is refused, not recorded twice.
+Shown as "submitted" (no status column: replies are Out)
+
+**overrides** (the request only, never edited): `tenant_id` · `flag_snapshot_id → flag_snapshots` (the engine result
+it would override, so a sync running at the same moment cannot make it stale) · `proposed_flag` ·
+`reason` ⛔ ≥ 20 characters, no IC · `requested_by_role` ⛔ = OFFICER.
+The decision lives on its alert (one source of truth).
+
+**manager_alerts**: `tenant_id` · `quarter` · `kind` RED_TRANSITION / ARREARS_ESCALATION / OVERRIDE_APPROVAL ·
+`override_id → overrides, unique` ⛔ required exactly when kind is OVERRIDE_APPROVAL · `status` OPEN / APPROVED / REJECTED ·
+`decided_role` ⛔ = MANAGER when decided · `decided_at` · `comment` ⛔ required when REJECTED, no IC ·
+⛔ sync alerts unique (kind, tenant_id, quarter) where kind ≠ OVERRIDE_APPROVAL ·
+⛔ at most one OPEN override alert per tenant. Priority is shown from the kind (Red, arrears = high), not stored
+
+**prepared_actions** (what an approval prepares; JPN issues it outside the system; never edited): `alert_id → manager_alerts, not null` ·
+`tenant_id` · `kind` REASSESSMENT_NOTICE / TRANSITION_PLAN / RECOVERY_CASE · ⛔ unique (alert_id, kind) ·
+⛔ a trigger refuses the insert unless the alert is APPROVED (brief: nothing prepared without approval)
+
+**audit_log**: `id bigint identity` · `at timestamptz default now()` · `actor_role` OFFICER / MANAGER / SYSTEM ·
+`action` · `tenant_id` (nullable) · `entity_type`, `entity_id` · `detail jsonb` (codes, not sentences; no IC) ·
+⛔ **append-only**: a trigger rejects UPDATE, DELETE and TRUNCATE
+
+**View `current_flags`**: each tenant's latest snapshot, replaced by the flag of an APPROVED override if one exists,
+with both shown. The dashboard filters on this view; the engine's result stays in `flag_snapshots`.
+
+## Who can change what (enforced by database permissions)
+- **Migration role** owns the tables and runs migrations. Only the owner uses it (house rule 8).
+- **App role** (what the server connects as): INSERT + SELECT only on `quarter_inputs`, `sync_runs`, `flag_snapshots`,
+  `referrals`, `overrides`, `prepared_actions`, `audit_log`; UPDATE only on `manager_alerts` (to decide) and
+  `household_members` (replaced by the sync). No DELETE anywhere. It cannot disable a trigger.
+
+## Where two requests at once could go wrong (book 3.5)
+
+| Action | Risk | Guard |
+| :--- | :--- | :--- |
+| Run sync | Two clicks run the quarter twice | Insert into `sync_runs` first: the unique (scheme, quarter) refuses the second; the whole sync is one transaction |
+| Sync raises alerts | A retry raises them twice | `INSERT … ON CONFLICT DO NOTHING` on the partial unique |
+| Approve / reject | Two Managers decide one alert | One statement: `UPDATE … WHERE id = … AND status = 'OPEN'`; 0 rows = already decided (409) |
+| Approve with actions | Approval saved, action missing | Alert update, prepared actions and audit row in one transaction |
+| Submit referral | Double click | Unique `submit_key` |
+| Request override | Two open overrides | Partial unique on OPEN override alerts per tenant |
+
+Every change writes its `audit_log` row in the same transaction, so the log always matches what happened.
+
+## Indexes
+`flag_snapshots (quarter, flag)` · `audit_log (tenant_id, at desc)` · `manager_alerts (status)` · `referrals (tenant_id)` · `quarter_inputs (quarter)`.
+
+## Seed and demo
+The seed loads 12 made-up tenants, their 2026-Q1 to Q4 agency inputs, and **sync runs and snapshots for Q1 to Q3 only**.
+In the demo, Nurul presses Sync and the server computes Q4 live, so tenants visibly change flag.
+Running the demo again = reset the Neon branch and reseed; the seed refuses to run against production.
+
+## Backups (book 3.8)
+Check Neon's restore window on your plan. Before each production migration: rehearse on a Neon branch, then export
+with `pg_dump` to a drive only you can reach. A restore loses audit rows written after the backup.
+
+## Which ticket creates what
+| Ticket | Tables |
+| :--- | :--- |
+| 1 | units, tenants, household_members, the two database roles (+ seed) |
+| 2 | audit_log (+ trigger) |
+| 3 | quarter_inputs, flag_snapshots, view current_flags |
+| 4 | sync_runs (+ sync transaction) |
+| 5 | referrals |
+| 6 | overrides |
+| 7 | manager_alerts, prepared_actions (+ trigger) |
+
+## Settled points
+1. Household per quarter: counts are kept in each snapshot; the member list itself is current only. Enough for the pilot.
+2. One tenant per unit: tenancy history is Out for the pilot; the tenant-keyed history survives a later tenancy table.
