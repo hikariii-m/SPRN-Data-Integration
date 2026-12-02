@@ -2,7 +2,7 @@
 // deployment (its own Neon branch) does it migrate and seed; production and
 // every other build skip it, so production is migrated only by the owner.
 
-import { directDatabaseUrl } from "@/db/connect";
+import { describeError, directDatabaseUrl } from "@/db/connect";
 import { runMigrations } from "@/db/migrate";
 import { seed } from "./seed";
 
@@ -17,6 +17,6 @@ async function main() {
 }
 
 main().catch((err: unknown) => {
-  console.error("[preview-db] failed", err);
+  console.error("[preview-db] failed:", describeError(err));
   process.exit(1);
 });

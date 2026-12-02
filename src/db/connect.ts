@@ -21,7 +21,14 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 export function directDatabaseUrl(env: Env = process.env): string {
   const url = env.DATABASE_URL_UNPOOLED;
   if (!url) throw new Error("DATABASE_URL_UNPOOLED is not set (Neon direct connection string).");
-  if (/-pooler\./.test(new URL(url).hostname)) {
+  let hostname: string;
+  try {
+    hostname = new URL(url).hostname;
+  } catch {
+    // Never rethrow the URL error: it carries the full string, password included.
+    throw new Error("DATABASE_URL_UNPOOLED is not a valid connection string.");
+  }
+  if (/-pooler\./.test(hostname)) {
     throw new Error("DATABASE_URL_UNPOOLED points at the Neon pooler; use the direct (unpooled) host.");
   }
   return url;
@@ -63,8 +70,20 @@ export class AppRolePool extends Pool {
   }
 }
 
+/**
+ * Direct (unpooled) connections count against Neon's connection limit, and each
+ * Vercel instance has its own pool, so keep it small and close idle ones fast.
+ */
+export const APP_POOL_MAX = 3;
+export const APP_POOL_IDLE_MS = 10_000;
+
 export function createAppPool(url: string): Pool {
-  return new AppRolePool({ connectionString: url });
+  return new AppRolePool({ connectionString: url, max: APP_POOL_MAX, idleTimeoutMillis: APP_POOL_IDLE_MS });
+}
+
+/** Error text for logs: message and stack only, never extra properties a driver may attach. */
+export function describeError(err: unknown): string {
+  return err instanceof Error ? (err.stack ?? err.message) : String(err);
 }
 
 /** Owner-role pool for migrations and the seed. Never used by request handlers. */

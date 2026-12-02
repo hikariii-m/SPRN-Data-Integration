@@ -17,7 +17,11 @@ export function formatLeaseStart(isoDate: string): string {
   return `${MONTHS[Number(month) - 1]} ${year}`;
 }
 
-/** Integer sen → ringgit for display. The UI prototype shows whole ringgit. */
+/**
+ * Integer sen → ringgit, for display only: the UI prototype still works in
+ * ringgit and neither value feeds a flag. Ticket 3 moves the engine and its
+ * inputs to integer sen, after which nothing converts back except formatting.
+ */
 const senToRinggit = (sen: number) => sen / 100;
 
 /** Quarter data still lives in memory: the agency inputs for one unit code. */
