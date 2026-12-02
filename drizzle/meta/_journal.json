@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796249459501,
+      "tag": "0000_units_tenants_household",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796249460018,
+      "tag": "0001_app_role",
+      "breakpoints": true
+    }
+  ]
+}
