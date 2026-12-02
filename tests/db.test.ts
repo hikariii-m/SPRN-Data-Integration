@@ -124,6 +124,28 @@ describe("the app role cannot", () => {
       await expect(client.query("DELETE FROM tenants")).rejects.toThrow(denied);
     });
   });
+  it("insert a tenant", async () => {
+    await asApp(async () => {
+      const unit = await client.query<{ id: string }>("SELECT id FROM units WHERE code = 'LS2-A-03-07'");
+      await expect(
+        client.query(
+          "INSERT INTO tenants (unit_id, name, ic_ref, lease_start, declared_income_sen, declared_household_size) VALUES ($1, 'X', 'SYN-9999-xxxx', '2020-01-01', 0, 1)",
+          [unit.rows[0].id],
+        ),
+      ).rejects.toThrow(denied);
+    });
+  });
+  it("truncate any table, even household_members", async () => {
+    await asApp(async () => {
+      await expect(client.query("TRUNCATE household_members")).rejects.toThrow(denied);
+      await expect(client.query("TRUNCATE units CASCADE")).rejects.toThrow(denied);
+    });
+  });
+  it("create a table", async () => {
+    await asApp(async () => {
+      await expect(client.query("CREATE TABLE sneaky (id int)")).rejects.toThrow(denied);
+    });
+  });
   it("disable a trigger or alter a table", async () => {
     await asApp(async () => {
       await expect(client.query("ALTER TABLE household_members DISABLE TRIGGER ALL")).rejects.toThrow(/must be owner/);
