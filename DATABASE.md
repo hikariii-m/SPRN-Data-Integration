@@ -86,6 +86,11 @@ with both shown. The dashboard filters on this view; the engine's result stays i
   - SELECT, INSERT, UPDATE and **DELETE** on `household_members` only: the sync replaces a household's member list by
     deleting and re-inserting it. This is the only DELETE the app role has.
   - It owns nothing, so it cannot alter a table or disable a trigger.
+  - **Limit:** the session still belongs to the owner, so any SQL that runs `RESET ROLE` (an injection, a careless
+    raw query) acts as the owner. `SET ROLE` keeps honest code inside its grants; it is not a boundary against an
+    attacker. The separate login role must exist before any real data.
+  - The app pool is small (3 direct connections per server instance, idle ones closed after 10 s), because direct
+    connections count against Neon's connection limit.
 
 ## Where two requests at once could go wrong (book 3.5)
 

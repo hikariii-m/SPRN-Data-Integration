@@ -6,7 +6,9 @@ name: Migrate production database
 #
 # Needs one repository secret: PRODUCTION_DATABASE_URL_UNPOOLED, the direct
 # (non-pooler) Neon connection string for the production branch's owner role.
-# Tip: put it in a "production" environment with yourself as required reviewer.
+# The job uses the "production" environment. GitHub creates it on the first run
+# with no protection: add yourself as a required reviewer under
+# Settings → Environments → production, so every run waits for your approval.
 
 on:
   workflow_dispatch:
@@ -34,8 +36,10 @@ jobs:
           exit 1
       - name: Refuse anything but main
         if: ${{ github.ref != 'refs/heads/main' }}
+        env:
+          REF: ${{ github.ref }}
         run: |
-          echo "Run this from main only (got ${{ github.ref }})."
+          echo "Run this from main only (got $REF)."
           exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
