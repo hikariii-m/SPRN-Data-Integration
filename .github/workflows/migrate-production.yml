@@ -1,0 +1,48 @@
+name: Migrate production database
+
+# Run by hand only (Actions tab → "Migrate production database" → Run workflow),
+# after the same migrations were rehearsed on a Neon branch and a backup was
+# taken (DATABASE.md, "Backups"). Only the owner runs it (house rule 8).
+#
+# Needs one repository secret: PRODUCTION_DATABASE_URL_UNPOOLED, the direct
+# (non-pooler) Neon connection string for the production branch's owner role.
+# Tip: put it in a "production" environment with yourself as required reviewer.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "migrate production" to confirm'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate-production
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Check confirmation
+        if: ${{ github.event.inputs.confirm != 'migrate production' }}
+        run: |
+          echo "Confirmation text did not match; nothing was run."
+          exit 1
+      - name: Refuse anything but main
+        if: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          echo "Run this from main only (got ${{ github.ref }})."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Apply migrations
+        run: npm run db:migrate
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.PRODUCTION_DATABASE_URL_UNPOOLED }}

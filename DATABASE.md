@@ -74,10 +74,18 @@ The decision lives on its alert (one source of truth).
 with both shown. The dashboard filters on this view; the engine's result stays in `flag_snapshots`.
 
 ## Who can change what (enforced by database permissions)
-- **Migration role** owns the tables and runs migrations. Only the owner uses it (house rule 8).
-- **App role** (what the server connects as): INSERT + SELECT only on `quarter_inputs`, `sync_runs`, `flag_snapshots`,
-  `referrals`, `overrides`, `prepared_actions`, `audit_log`; UPDATE only on `manager_alerts` (to decide) and
-  `household_members` (replaced by the sync). No DELETE anywhere. It cannot disable a trigger.
+- **Migration role** (the Neon owner role) owns the tables, runs migrations and the seed. Only the owner uses it (house rule 8).
+- **App role** `sprn_app`, created by a migration as **NOLOGIN** and granted to the owner role. The server connects with the
+  owner's *direct* (unpooled) connection string and runs `SET ROLE sprn_app` on every new connection before any query; a
+  connection whose `SET ROLE` fails is destroyed, never used. The direct host is required because `SET ROLE` is per session
+  and Neon's pooler is transaction-mode. A password-based app role that logs in by itself is deferred to "before real data"
+  (architecture.md §8.5). Grants:
+  - SELECT only on `units`, `tenants` (loaded by the seed; editing tenant data by hand is Out).
+  - INSERT + SELECT only on `quarter_inputs`, `sync_runs`, `flag_snapshots`, `referrals`, `overrides`, `prepared_actions`, `audit_log`.
+  - UPDATE on `manager_alerts` (to decide).
+  - SELECT, INSERT, UPDATE and **DELETE** on `household_members` only: the sync replaces a household's member list by
+    deleting and re-inserting it. This is the only DELETE the app role has.
+  - It owns nothing, so it cannot alter a table or disable a trigger.
 
 ## Where two requests at once could go wrong (book 3.5)
 
@@ -99,6 +107,14 @@ Every change writes its `audit_log` row in the same transaction, so the log alwa
 The seed loads 12 made-up tenants, their 2026-Q1 to Q4 agency inputs, and **sync runs and snapshots for Q1 to Q3 only**.
 In the demo, Nurul presses Sync and the server computes Q4 live, so tenants visibly change flag.
 Running the demo again = reset the Neon branch and reseed; the seed refuses to run against production.
+The seed source (`src/data/seed.ts`) is written in whole ringgit and ages; the seed converts them to sen and
+`birth_year` (2026 − age) on insert, and does nothing if units already exist.
+
+## Where migrations run
+- **Preview:** `vercel-build` migrates and seeds the preview's Neon branch, only when `VERCEL_ENV=preview`.
+- **Production:** never in a build. The owner runs the "Migrate production database" GitHub Action by hand, after a
+  rehearsal on a Neon branch and a backup; it reads the secret `PRODUCTION_DATABASE_URL_UNPOOLED`.
+- **Tests:** PGlite applies the same generated files in `drizzle/`.
 
 ## Backups (book 3.8)
 Check Neon's restore window on your plan. Before each production migration: rehearse on a Neon branch, then export
