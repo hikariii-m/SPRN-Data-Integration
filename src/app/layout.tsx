@@ -10,8 +10,12 @@ export const metadata: Metadata = {
   description: "Tenancy monitoring and allocation integrity for JPN-managed PPR. Prototype with synthetic data.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const alertCount = getAlerts().length;
+// Every page reads the database at request time, never at build time (CI and
+// production builds run without migrated tables).
+export const dynamic = "force-dynamic";
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const alertCount = (await getAlerts()).length;
   return (
     <html lang="en">
       <head>

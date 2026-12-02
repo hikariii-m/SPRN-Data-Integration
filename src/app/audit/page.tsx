@@ -13,9 +13,9 @@ const ACTION_LABEL: Record<string, string> = {
   OVERRIDE_REQUESTED: "Override requested",
 };
 
-export default function AuditLogPage() {
-  const entries = getAuditLog();
-  const units = new Map(getRecords().map((r) => [r.seed.id, r.seed.unit]));
+export default async function AuditLogPage() {
+  const entries = await getAuditLog();
+  const units = new Map((await getRecords()).map((r) => [r.seed.id, r.seed.unit]));
 
   return (
     <main className="mx-auto flex max-w-[1360px] flex-col gap-5 px-4 pb-10 pt-7 sm:px-8">

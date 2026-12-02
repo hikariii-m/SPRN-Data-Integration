@@ -12,11 +12,11 @@ export default async function SyncResultsPage({
   searchParams: Promise<{ run?: string }>;
 }) {
   const { run } = await searchParams;
-  const records = getRecords();
+  const records = await getRecords();
   const before = countByFlag(records, "previous");
   const after = countByFlag(records, "current");
-  const transitions = getTransitions();
-  const alerts = getAlerts().filter((a) => a.kind !== "OVERRIDE_APPROVAL");
+  const transitions = await getTransitions();
+  const alerts = (await getAlerts()).filter((a) => a.kind !== "OVERRIDE_APPROVAL");
 
   return (
     <main className="mx-auto flex max-w-[1360px] flex-col gap-6 px-4 pb-10 pt-7 sm:px-8">

@@ -1,11 +1,12 @@
 import { ManagerBoard, type BoardAlert } from "@/components/ManagerBoard";
-import { getAlerts, getRecord } from "@/lib/records";
+import { getAlerts, getRecords } from "@/lib/records";
 
 export const metadata = { title: "Manager centre · SPRN" };
 
-export default function ManagerCentrePage() {
-  const alerts: BoardAlert[] = getAlerts().flatMap((a) => {
-    const r = getRecord(a.tenantId);
+export default async function ManagerCentrePage() {
+  const records = new Map((await getRecords()).map((r) => [r.seed.id, r]));
+  const alerts: BoardAlert[] = (await getAlerts()).flatMap((a) => {
+    const r = records.get(a.tenantId);
     if (!r) return [];
     return [{
       ...a,

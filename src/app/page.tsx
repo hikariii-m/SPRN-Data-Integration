@@ -12,7 +12,7 @@ export default async function DashboardPage({
 }) {
   const { flag } = await searchParams;
   const initialFlag = parseFlag(flag);
-  const records = getRecords();
+  const records = await getRecords();
   const now = countByFlag(records, "current");
   const before = countByFlag(records, "previous");
 

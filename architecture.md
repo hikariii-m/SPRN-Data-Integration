@@ -51,7 +51,7 @@ Every route that changes data writes its own audit row inside the same transacti
 | :--- | :--- | :--- |
 | `units` | id, block, floor, monthly_rent_sen | Money is integer **sen** |
 | `tenants` | id, unit_id, name, ic_ref, lease_start, declared_income_sen | `ic_ref` is a synthetic placeholder, never a real MyKAD |
-| `household_members` | tenant_id, role, age, oku | Mock PADU |
+| `household_members` | tenant_id, role, birth_year, oku | Mock PADU |
 | `lhdn_income` / `padu_profile` / `ekasih_status` | tenant_id, quarter, values | Mock agency sources, one row per quarter |
 | `arrears` | tenant_id, quarter, amount_sen, months | Mock SPRN |
 | `quarter_snapshots` | tenant_id, quarter, pchi, flag, reasons | **Unique (tenant_id, quarter)**, so a double-clicked sync can't run twice |
@@ -78,7 +78,7 @@ PCHI = gross household income ÷ (adjusted household size + vulnerability weight
 
 | Service | Use | Secret |
 | :--- | :--- | :--- |
-| Neon | Database; production DB plus a branch per preview | `DATABASE_URL`, server-only, never a `NEXT_PUBLIC_` variable |
+| Neon | Database; production DB plus a branch per preview | `DATABASE_URL_UNPOOLED` (direct host), server-only, never a `NEXT_PUBLIC_` variable |
 | Vercel | Hosting; previews on Neon branches, merging to `main` deploys production | None in code |
 | MyGDX, PADU, LHDN, eKasih | **Not called.** Mocked as tables; production swaps in API clients behind the same functions | n/a |
 

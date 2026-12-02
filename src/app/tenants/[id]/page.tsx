@@ -4,26 +4,20 @@ import { DossierActions } from "@/components/DossierActions";
 import { FlagBadge } from "@/components/FlagBadge";
 import { B40_LIMIT_IS_PLACEHOLDER, B40_PCHI_LIMIT_RM } from "@/config/thresholds";
 import { FLAGS, formatRM } from "@/lib/flags";
-import { getAuditForTenant, getRecord, getRecords } from "@/lib/records";
-
-export function generateStaticParams() {
-  return getRecords().map((r) => ({ id: r.seed.id }));
-}
-
-export const dynamicParams = false;
+import { getAuditForTenant, getRecord } from "@/lib/records";
 
 const ROLE_LABEL = { HEAD: "Head", SPOUSE: "Spouse", ADULT: "Adult", CHILD: "Child" } as const;
 const EKASIH_LABEL = { NONE: "Not registered", MISKIN: "Miskin", MISKIN_TEGAR: "Miskin tegar" } as const;
 
 export default async function TenantDossierPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const record = getRecord(id);
+  const record = await getRecord(id);
   if (!record) notFound();
 
   const { seed, current, history } = record;
   const okuCount = seed.members.filter((m) => m.oku).length;
   const incomeChange = Math.round(((current.input.incomeRM - seed.declaredIncomeRM) / seed.declaredIncomeRM) * 100);
-  const audit = getAuditForTenant(seed.id);
+  const audit = await getAuditForTenant(seed.id);
   const f = FLAGS[current.flag];
 
   const compare = [

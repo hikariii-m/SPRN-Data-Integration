@@ -1,6 +1,11 @@
 // SYNTHETIC seed data modeled on PPR Lembah Subang 2. Every name, IC
 // reference and figure here is made up for the MVP demo. Never put real
 // tenant data or a real MyKAD number in this file.
+//
+// Ticket 1: units, tenants and household members are loaded into the database
+// by `npm run db:seed` (src/db/seed.ts, which converts ringgit to sen and age to
+// birth year), and the pages read them from there. The quarter data below stays
+// in memory, matched by unit code, until ticket 3 moves it into quarter_inputs.
 
 import type { AuditEntry, FlagStatus, HouseholdMember, TenantSeed } from "@/types/sprn";
 
@@ -8,6 +13,8 @@ export const PILOT_SITE = "PPR Lembah Subang 2";
 export const QUARTERS = ["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"] as const;
 export const CURRENT_QUARTER = "2026-Q4";
 export const LAST_SYNC_AT = "Tue 1 Dec 2026, 09:12";
+/** Ages below are as at this year; the database stores birth_year = this year − age. */
+export const AGE_REFERENCE_YEAR = 2026;
 
 const RENT = 124;
 
