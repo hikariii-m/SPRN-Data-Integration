@@ -157,10 +157,10 @@ with `pg_dump` to a drive only you can reach. A restore loses audit rows written
 | 1 | units, tenants, household_members, the two database roles (+ seed) |
 | 2 | audit_log (+ trigger) |
 | 3 | quarter_inputs, flag_snapshots, view current_flags |
-| 4 | sync_runs (+ sync transaction) |
+| 3 | (also) sync_runs |
+| 4 | sync transaction, manager_alerts for sync alerts, `finished_at` rule on sync_runs |
 | 5 | referrals |
-| 6 | overrides |
-| 4 | (also) manager_alerts for sync alerts, `finished_at` rule on sync_runs |
+| 6 | overrides (+ OVERRIDE_APPROVAL alerts) |
 | 7 | manager_alert decisions, prepared_actions (+ trigger) |
 
 ## Settled points

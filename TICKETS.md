@@ -15,10 +15,10 @@ different model (Sonnet) → fix → owner merges.
 | 4 | Sync button as one transaction; creates manager_alerts for sync alerts; writes snapshots, alerts and audit rows; pages show saved results only | In review |
 | 5 | Referrals: server-side validation, unique submit_key, audit row, shown as "submitted" | |
 | 6 | Override requests: reason required, raises a Manager alert | |
-| 7 | Manager decisions: conditional update, comment required to reject, prepared actions, role checked on the server; decide what approving a hardship (Amber) arrears escalation prepares | |
+| 7 | Manager decisions: conditional update, comment required to reject, prepared actions, role checked on the server; decide what approving a hardship (Amber) arrears escalation prepares; alert text from the snapshot of the alert's own quarter | |
 | 8 | Role switch enforced on the server (toggle, no sign-in) | |
 | 9 | Bahasa Malaysia / English switch on every screen | |
-| 10 | Errors and logging pass; security checklist (book 4.4); smoke test (book 4.12) | |
+| 10 | Errors and logging pass (log error code, constraint and message only: drizzle errors carry SQL parameters); security checklist (book 4.4); smoke test (book 4.12) | |
 
 ## Owner decisions so far
 - Build in web chats (no local machine); package installs allowed in Claude's network settings.
