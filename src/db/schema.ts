@@ -4,11 +4,13 @@
 
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   date,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -76,6 +78,48 @@ export const householdMembers = pgTable(
     // Exactly one HEAD per tenant: at most one here; the seed and sync always write one.
     uniqueIndex("household_members_one_head").on(t.tenantId).where(sql`${t.role} = 'HEAD'`),
     index("household_members_tenant_id").on(t.tenantId),
+  ],
+);
+
+// Ticket 2: the audit log. Append-only: triggers in migration 0003 reject every
+// UPDATE, DELETE and TRUNCATE (owner included), and the app role may only INSERT
+// and SELECT. `detail` holds codes and numbers, never sentences (DATABASE.md).
+
+export const ACTOR_ROLES = ["OFFICER", "MANAGER", "SYSTEM"] as const;
+
+/** Closed list: adding an action is a one-line migration (decision B, ticket 2). */
+export const AUDIT_ACTIONS = [
+  "SYNC_COMPLETED",
+  "FLAG_CHANGED",
+  "ALERT_RAISED",
+  "REFERRAL_SUBMITTED",
+  "OVERRIDE_REQUESTED",
+  "ALERT_APPROVED",
+  "ALERT_REJECTED",
+] as const;
+
+const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
+
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    actorRole: text("actor_role", { enum: ACTOR_ROLES }).notNull(),
+    action: text("action", { enum: AUDIT_ACTIONS }).notNull(),
+    tenantId: uuid("tenant_id").references(() => tenants.id),
+    entityType: text("entity_type"),
+    entityId: uuid("entity_id"),
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [
+    check("audit_log_actor_role", sql`${t.actorRole} IN (${inList(ACTOR_ROLES)})`),
+    check("audit_log_action", sql`${t.action} IN (${inList(AUDIT_ACTIONS)})`),
+    check("audit_log_entity_pair", sql`(${t.entityType} IS NULL) = (${t.entityId} IS NULL)`),
+    check("audit_log_detail_object", sql`jsonb_typeof(${t.detail}) = 'object'`),
+    // No full IC number anywhere in the detail (house rule 6).
+    check("audit_log_detail_no_ic", sql`${t.detail}::text !~ '[0-9]{6}-?[0-9]{2}-?[0-9]{4}'`),
+    index("audit_log_tenant_at").on(t.tenantId, t.at.desc()),
   ],
 );
 
