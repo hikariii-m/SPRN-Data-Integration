@@ -8,12 +8,14 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -78,6 +80,105 @@ export const householdMembers = pgTable(
     // Exactly one HEAD per tenant: at most one here; the seed and sync always write one.
     uniqueIndex("household_members_one_head").on(t.tenantId).where(sql`${t.role} = 'HEAD'`),
     index("household_members_tenant_id").on(t.tenantId),
+  ],
+);
+
+// Ticket 3: agency inputs per quarter, sync runs and the engine's snapshots.
+// None of these is ever edited: the app role may only INSERT and SELECT.
+
+const QUARTER_RE = "^[0-9]{4}-Q[1-4]$";
+export const EKASIH = ["NONE", "MISKIN", "MISKIN_TEGAR"] as const;
+export const FLAGS_LIST = ["GREEN", "YELLOW", "AMBER", "PURPLE", "RED"] as const;
+
+export const quarterInputs = pgTable(
+  "quarter_inputs",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+    quarter: text("quarter").notNull(),
+    incomeSen: integer("income_sen").notNull(),
+    ekasih: text("ekasih", { enum: EKASIH }).notNull(),
+    arrearsSen: integer("arrears_sen").notNull(),
+    arrearsMonths: integer("arrears_months").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("quarter_inputs_quarter", sql`${t.quarter} ~ ${sql.raw(`'${QUARTER_RE}'`)}`),
+    check("quarter_inputs_ekasih", sql`${t.ekasih} IN ('NONE', 'MISKIN', 'MISKIN_TEGAR')`),
+    check("quarter_inputs_amounts_nonneg", sql`${t.incomeSen} >= 0 AND ${t.arrearsSen} >= 0 AND ${t.arrearsMonths} >= 0`),
+    unique("quarter_inputs_tenant_quarter").on(t.tenantId, t.quarter),
+    index("quarter_inputs_quarter").on(t.quarter),
+  ],
+);
+
+export const syncRuns = pgTable(
+  "sync_runs",
+  {
+    id: id(),
+    scheme: text("scheme").notNull().default("LS2"),
+    quarter: text("quarter").notNull(),
+    runByRole: text("run_by_role").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("sync_runs_quarter", sql`${t.quarter} ~ ${sql.raw(`'${QUARTER_RE}'`)}`),
+    check("sync_runs_run_by_officer", sql`${t.runByRole} = 'OFFICER'`),
+    check("sync_runs_finished_after_start", sql`${t.finishedAt} IS NULL OR ${t.finishedAt} >= ${t.startedAt}`),
+    // The same quarter cannot be synced twice (book 3.4).
+    unique("sync_runs_scheme_quarter").on(t.scheme, t.quarter),
+    // Lets a snapshot's (sync_run_id, quarter) point here, so a snapshot's quarter always matches its run.
+    unique("sync_runs_id_quarter").on(t.id, t.quarter),
+  ],
+);
+
+export const flagSnapshots = pgTable(
+  "flag_snapshots",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+    quarter: text("quarter").notNull(),
+    syncRunId: uuid("sync_run_id").notNull(),
+    // Inputs used
+    incomeSen: integer("income_sen").notNull(),
+    adjustedSizeTenths: integer("adjusted_size_tenths").notNull(),
+    vulnerabilityTenths: integer("vulnerability_tenths").notNull(),
+    arrearsMonths: integer("arrears_months").notNull(),
+    adults: integer("adults").notNull(),
+    children: integer("children").notNull(),
+    okuMembers: integer("oku_members").notNull(),
+    // Rule used
+    limitSen: integer("limit_sen").notNull(),
+    configVersion: text("config_version").notNull(),
+    // Result
+    pchiSen: integer("pchi_sen").notNull(),
+    quartersOverLimit: integer("quarters_over_limit").notNull(),
+    flag: text("flag", { enum: FLAGS_LIST }).notNull(),
+    reasons: jsonb("reasons").$type<unknown[]>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "flag_snapshots_sync_run_quarter_fk", columns: [t.syncRunId, t.quarter], foreignColumns: [syncRuns.id, syncRuns.quarter] }),
+    // A snapshot only exists for a quarter whose agency inputs are stored.
+    foreignKey({ name: "flag_snapshots_input_fk", columns: [t.tenantId, t.quarter], foreignColumns: [quarterInputs.tenantId, quarterInputs.quarter] }),
+    check("flag_snapshots_quarter", sql`${t.quarter} ~ ${sql.raw(`'${QUARTER_RE}'`)}`),
+    check("flag_snapshots_flag", sql`${t.flag} IN ('GREEN', 'YELLOW', 'AMBER', 'PURPLE', 'RED')`),
+    check(
+      "flag_snapshots_numbers",
+      sql`${t.incomeSen} >= 0 AND ${t.adjustedSizeTenths} > 0 AND ${t.vulnerabilityTenths} >= 0 AND ${t.arrearsMonths} >= 0
+        AND ${t.adults} >= 1 AND ${t.children} >= 0 AND ${t.okuMembers} >= 0 AND ${t.limitSen} > 0
+        AND ${t.pchiSen} >= 0 AND ${t.quartersOverLimit} >= 0`,
+    ),
+    check("flag_snapshots_config_version", sql`${t.configVersion} <> ''`),
+    check("flag_snapshots_reasons_array", sql`jsonb_typeof(${t.reasons}) = 'array' AND jsonb_array_length(${t.reasons}) > 0`),
+    check("flag_snapshots_reasons_no_ic", sql`${t.reasons}::text !~ '[0-9]{6}-?[0-9]{2}-?[0-9]{4}'`),
+    unique("flag_snapshots_tenant_quarter").on(t.tenantId, t.quarter),
+    index("flag_snapshots_quarter_flag").on(t.quarter, t.flag),
   ],
 );
 
