@@ -1,7 +1,8 @@
 // Saving and reading referrals (ticket 5). One transaction: the referral and its
-// audit entry together. The agency comes from the tenant's latest saved flag.
+// audit entry together. The agency comes from the flag shown for the tenant's
+// latest saved result (an approved override counts).
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { writeAudit } from "@/db/audit";
 import type { Db } from "@/db/connect";
 import { isUniqueViolation } from "@/db/sync";
@@ -45,8 +46,9 @@ export async function submitReferral(db: Db, form: ReferralForm): Promise<Submit
         .where(eq(units.code, form.unitId.toUpperCase()));
       if (!tenant) return { status: "not_found" };
 
+      // The displayed flag: an approved override's, else the engine's (ticket 7, decision C).
       const [latest] = await tx
-        .select({ id: flagSnapshots.id, flag: flagSnapshots.flag })
+        .select({ id: flagSnapshots.id, flag: sql<FlagStatus>`effective_flag(${flagSnapshots.id})` })
         .from(flagSnapshots)
         .where(eq(flagSnapshots.tenantId, tenant.id))
         .orderBy(desc(flagSnapshots.quarter))

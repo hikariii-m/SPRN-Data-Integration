@@ -179,11 +179,10 @@ describe("the database refuses", () => {
     await expect(alert("OVERRIDE_APPROVAL", o.id)).rejects.toThrow(/manager_alerts_override_unique|manager_alerts_one_open_override/);
     await expect(alert("ARREARS_ESCALATION", o.id)).rejects.toThrow(/manager_alerts_override_link/);
   });
-  it("any change to a request, any removal, or a decision by the app role (decisions arrive in ticket 7)", async () => {
+  it("any change to a request, or any removal, by the app role", async () => {
     await submitOverride(state.db!, form());
     await expect(state.client!.query("UPDATE overrides SET reason = 'changed after the fact, quietly'")).rejects.toThrow(/permission denied/);
     await expect(state.client!.query("DELETE FROM overrides")).rejects.toThrow(/permission denied/);
-    await expect(state.client!.query("UPDATE manager_alerts SET status = 'APPROVED', decided_role = 'MANAGER', decided_at = now()")).rejects.toThrow(/permission denied/);
   });
 });
 

@@ -1,0 +1,1 @@
+ALTER TABLE "manager_alerts" ADD CONSTRAINT "manager_alerts_id_tenant" UNIQUE("id","tenant_id");

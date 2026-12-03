@@ -119,8 +119,10 @@ export interface Snapshot extends SnapshotValues {
 export interface TenantRecord {
   tenant: TenantProfile;
   history: Snapshot[]; // oldest first
-  current: Snapshot;
+  current: Snapshot; // the engine's latest saved result
   previous: Snapshot | null;
+  /** The flag shown for the current result: an approved override's, else the engine's (current_flags). */
+  display: { flag: FlagStatus; overridden: boolean };
 }
 
 export type AlertKind = "RED_TRANSITION" | "ARREARS_ESCALATION" | "OVERRIDE_APPROVAL";
@@ -137,6 +139,8 @@ export interface ManagerAlert {
   ifApproved: string[];
   proposedFlag?: FlagStatus; // overrides only
   officerReason?: string; // overrides only
+  /** Decided alerts only. */
+  decision?: { status: "APPROVED" | "REJECTED"; decidedAt: string; comment: string | null; prepared: string[] };
 }
 
 export interface AuditEntry {

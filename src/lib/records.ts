@@ -11,10 +11,10 @@ import { cache } from "react";
 import { loadAuditLog, type AuditRow } from "@/db/audit";
 import { loadPendingOverride, type PendingOverride } from "@/db/overrides";
 import { loadReferrals, type StoredReferral } from "@/db/referrals";
-import { loadAlertsForQuarter, loadOpenAlerts, loadSyncInfo, type StoredAlert } from "@/db/syncInfo";
+import { loadAlertsForQuarter, loadDecidedAlerts, loadOpenAlerts, loadSyncInfo, type StoredAlert } from "@/db/syncInfo";
 import { getDb } from "@/db/client";
 import { loadTenantData } from "@/db/tenants";
-import { ACTOR_LABEL, describeAudit, formatAuditTime, type ActorRole } from "@/lib/audit";
+import { ACTOR_LABEL, describeAudit, formatAuditTime, PREPARED_LABEL, type ActorRole } from "@/lib/audit";
 import { FLAGS, FLAG_ORDER, formatSen } from "@/lib/flags";
 import { buildHistory } from "@/lib/history";
 import type { AuditEntry, FlagStatus, ManagerAlert, TenantRecord } from "@/types/sprn";
@@ -23,14 +23,21 @@ import type { AuditEntry, FlagStatus, ManagerAlert, TenantRecord } from "@/types
 export const getRecords = cache(async (): Promise<TenantRecord[]> => {
   const data = await loadTenantData(getDb());
   const records: TenantRecord[] = [];
-  for (const { profile, inputs, snapshots } of data) {
+  for (const { profile, inputs, snapshots, display } of data) {
     const stored = new Set(snapshots.map((s) => s.quarter));
     const history = buildHistory(profile.members, inputs.filter((i) => stored.has(i.quarter)), snapshots);
     if (history.length === 0) {
       console.warn(`[records] unit ${profile.unit} has no synced quarter yet; not shown`);
       continue;
     }
-    records.push({ tenant: profile, history, current: history.at(-1)!, previous: history.length > 1 ? history.at(-2)! : null });
+    const current = history.at(-1)!;
+    records.push({
+      tenant: profile,
+      history,
+      current,
+      previous: history.length > 1 ? history.at(-2)! : null,
+      display: display && display.quarter === current.quarter ? { flag: display.flag, overridden: display.overridden } : { flag: current.flag, overridden: false },
+    });
   }
   return records;
 });
@@ -46,11 +53,16 @@ export async function getRecord(id: string): Promise<TenantRecord | undefined> {
   return (await getRecords()).find((r) => r.tenant.id === id);
 }
 
-export function countByFlag(records: TenantRecord[], pick: "current" | "previous") {
+/**
+ * Tenants per flag. "displayed" counts the flag shown now (approved overrides
+ * applied, as current_flags); "current" and "previous" count the engine's own
+ * results, as the sync compares them.
+ */
+export function countByFlag(records: TenantRecord[], pick: "displayed" | "current" | "previous") {
   const counts = Object.fromEntries(FLAG_ORDER.map((f) => [f, 0])) as Record<FlagStatus, number>;
   for (const r of records) {
-    const snap = pick === "current" ? r.current : r.previous;
-    if (snap) counts[snap.flag] += 1;
+    const flag = pick === "displayed" ? r.display.flag : pick === "current" ? r.current.flag : r.previous?.flag;
+    if (flag) counts[flag] += 1;
   }
   return counts;
 }
@@ -63,8 +75,13 @@ export async function getTransitions() {
 }
 
 function toAlert(row: StoredAlert, r: TenantRecord): ManagerAlert {
+  // The alert describes the result of its own quarter (it may be older than the latest).
+  const snap = r.history.find((h) => h.quarter === row.quarter) ?? r.current;
   const base = {
     id: row.id,
+    decision: row.decision
+      ? { status: row.decision.status, decidedAt: formatAuditTime(row.decision.decidedAt), comment: row.decision.comment, prepared: row.decision.prepared.map((k) => PREPARED_LABEL[k]) }
+      : undefined,
     tenantId: r.tenant.id,
     kind: row.kind,
     quarter: row.quarter,
@@ -89,7 +106,7 @@ function toAlert(row: StoredAlert, r: TenantRecord): ManagerAlert {
   if (row.kind === "RED_TRANSITION") {
     return {
       ...base,
-      summary: `Over the limit ${r.current.quartersOverLimit} quarters in a row with no arrears. Sign-off needed for the 60-day notice.`,
+      summary: `Over the limit ${snap.quartersOverLimit} quarters in a row with no arrears (${row.quarter}). Sign-off needed for the 60-day notice.`,
       ifApproved: [
         "A 60-day reassessment notice is prepared for the tenant.",
         "A 6-month transition plan starts.",
@@ -97,8 +114,8 @@ function toAlert(row: StoredAlert, r: TenantRecord): ManagerAlert {
       ],
     };
   }
-  const arrears = `${r.current.input.arrearsMonths} months (${formatSen(r.current.input.arrearsSen)})`;
-  if (r.current.flag === "PURPLE") {
+  const arrears = `${snap.input.arrearsMonths} months (${formatSen(snap.input.arrearsSen)})`;
+  if (snap.flag === "PURPLE") {
     return {
       ...base,
       summary: `Purple: arrears now ${arrears} while PCHI is above the limit.`,
@@ -119,6 +136,15 @@ function toAlert(row: StoredAlert, r: TenantRecord): ManagerAlert {
 export async function getSyncAlerts(quarter: string): Promise<ManagerAlert[]> {
   const byId = new Map((await getRecords()).map((r) => [r.tenant.id, r]));
   return (await loadAlertsForQuarter(getDb(), quarter)).flatMap((row) => {
+    const r = byId.get(row.unitCode.toLowerCase());
+    return r ? [toAlert(row, r)] : [];
+  });
+}
+
+/** Decided alerts, most recently decided first (the Manager centre's Decided tab). */
+export async function getDecidedAlerts(): Promise<ManagerAlert[]> {
+  const byId = new Map((await getRecords()).map((r) => [r.tenant.id, r]));
+  return (await loadDecidedAlerts(getDb())).flatMap((row) => {
     const r = byId.get(row.unitCode.toLowerCase());
     return r ? [toAlert(row, r)] : [];
   });

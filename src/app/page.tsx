@@ -17,7 +17,9 @@ export default async function DashboardPage({
   const notice = syncNotice(sync);
   const initialFlag = parseFlag(flag);
   const records = await getRecords();
-  const now = countByFlag(records, "current");
+  const now = countByFlag(records, "displayed"); // approved overrides applied (current_flags)
+  // The "since last quarter" change compares the engine's results only, so an approved override is not read as a change.
+  const engineNow = countByFlag(records, "current");
   const before = countByFlag(records, "previous");
 
   const rows: RegisterRow[] = records.map((r) => {
@@ -34,7 +36,8 @@ export default async function DashboardPage({
       arrears: r.current.input.arrearsMonths
         ? `${formatSen(r.current.input.arrearsSen)} · ${r.current.input.arrearsMonths} mo`
         : null,
-      flag: r.current.flag,
+      flag: r.display.flag,
+      overridden: r.display.overridden,
       change: prev && prev !== r.current.flag ? `${FLAGS[prev].label} → ${FLAGS[r.current.flag].label}` : "No change",
     };
   });
@@ -69,7 +72,7 @@ export default async function DashboardPage({
 
       <section aria-label="Flag summary" className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5">
         {FLAG_ORDER.map((f) => {
-          const delta = now[f] - before[f];
+          const delta = engineNow[f] - before[f];
           const active = initialFlag === f;
           return (
             <Link

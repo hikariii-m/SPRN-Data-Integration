@@ -16,7 +16,7 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
   const record = await getRecord(id);
   if (!record) notFound();
 
-  const { tenant: seed, current, history } = record;
+  const { tenant: seed, current, history, display } = record;
   const ekasih = current.input.ekasih;
   const okuCount = seed.members.filter((m) => m.oku).length;
   // Display only: whole percent change from integer sen (Math.round, halves round up).
@@ -25,7 +25,8 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
   const referrals = await getReferrals(seed.id);
   const pendingOverride = await getPendingOverride(seed.id);
   // One referral per agency per flag result: already done for this result?
-  const currentReferral = referrals.find((r) => r.quarter === current.quarter && r.agency === DEFAULT_AGENCY[current.flag]);
+  // Referrals follow the displayed flag (an approved override counts; ticket 7, decision C).
+  const currentReferral = referrals.find((r) => r.quarter === current.quarter && r.agency === DEFAULT_AGENCY[display.flag]);
   const f = FLAGS[current.flag];
 
   const compare = [
@@ -49,8 +50,13 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold">{seed.name}</h1>
-            <FlagBadge flag={current.flag} withCategory size="md" />
+            <FlagBadge flag={display.flag} withCategory size="md" />
           </div>
+          {display.overridden && (
+            <span className="text-sm text-muted">
+              Override approved by the Housing Manager · engine result <span className={`font-medium ${FLAGS[current.flag].text}`}>{FLAGS[current.flag].label}</span> kept on record
+            </span>
+          )}
           <span className="text-sm text-muted">
             Unit <span className="font-mono">{seed.unit}</span> · Lease since {seed.leaseStart} · Rent {formatSen(seed.monthlyRentSen)}/mo · IC ref{" "}
             <span className="font-mono">{seed.icRef}</span>
@@ -61,6 +67,7 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
           tenantName={seed.name}
           unit={seed.unit}
           flag={current.flag}
+          displayFlag={display.flag}
           referredOn={currentReferral ? formatAuditTime(currentReferral.createdAt) : undefined}
           pendingOverride={pendingOverride ? { proposedFlag: pendingOverride.proposedFlag, since: formatAuditTime(pendingOverride.createdAt) } : undefined}
         />
@@ -69,7 +76,7 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
       <div className="flex flex-wrap items-start gap-5">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
           <section className={`rounded-xl border px-5.5 py-4.5 ${f.panel}`}>
-            <h2 className={`mb-2.5 text-base font-semibold ${f.text}`}>Why this household is flagged {f.label}</h2>
+            <h2 className={`mb-2.5 text-base font-semibold ${f.text}`}>{display.overridden ? `Why the engine flagged ${f.label}` : `Why this household is flagged ${f.label}`}</h2>
             <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed">
               {describeReasons(current.reasons).map((r) => <li key={r}>{r}</li>)}
               {incomeChange !== 0 && (

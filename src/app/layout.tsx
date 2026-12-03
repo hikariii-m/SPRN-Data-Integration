@@ -28,7 +28,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="min-h-screen font-sans antialiased">
         <div className="bg-flag-yellow-bg px-4 py-1.5 text-center text-xs text-flag-yellow-fg">
-          Prototype with synthetic data only. No real tenant data or MyKAD numbers. The sync, referrals and override requests are saved; Manager decisions are not saved yet.
+          Prototype with synthetic data only. No real tenant data or MyKAD numbers. Everything you do here is saved and audited.
         </div>
         <header className="bg-navy text-white">
           <div className="mx-auto flex min-h-16 max-w-[1360px] flex-wrap items-center gap-4 px-4 py-2 sm:px-8">

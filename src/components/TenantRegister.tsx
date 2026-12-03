@@ -14,7 +14,8 @@ export interface RegisterRow {
   household: string;
   pchi: string; // formatted on the server, e.g. "RM 738.46"
   arrears: string | null;
-  flag: FlagStatus;
+  flag: FlagStatus; // as displayed: an approved override's flag, else the engine's
+  overridden?: boolean;
   change: string;
 }
 
@@ -111,7 +112,7 @@ export function TenantRegister({
                 <td className={`px-3 py-3 text-right font-mono text-[13px] ${r.arrears ? "" : "text-faint"}`}>
                   {r.arrears ?? "—"}
                 </td>
-                <td className="px-3 py-3"><FlagBadge flag={r.flag} /></td>
+                <td className="px-3 py-3"><FlagBadge flag={r.flag} />{r.overridden && <span className="ml-1.5 text-xs text-muted">override</span>}</td>
                 <td className="px-3 py-3 text-[13px] text-muted">{r.change}</td>
                 <td className="px-5 py-3 text-right">
                   <Link href={`/tenants/${r.id}`} className="inline-block px-1 py-2.5 font-medium text-teal no-underline hover:text-teal-dark">

@@ -113,6 +113,34 @@
       "when": 1796274399690,
       "tag": "0015_override_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796275912726,
+      "tag": "0016_manager_alerts_id_tenant",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796275913428,
+      "tag": "0017_prepared_actions",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796275914066,
+      "tag": "0018_decisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796276928580,
+      "tag": "0019_decide_once_requires_decision",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { useFormStatus } from "react-dom";
+import { decideAlertAction } from "@/app/manager/actions";
 import { FlagBadge } from "@/components/FlagBadge";
+import type { DecisionFormState } from "@/lib/decisions";
 import { FLAGS, formatSen } from "@/lib/flags";
 import type { FlagStatus, ManagerAlert } from "@/types/sprn";
 
@@ -14,30 +17,23 @@ export interface BoardAlert extends ManagerAlert {
   arrears: string;
 }
 
-type Decision = { status: "APPROVED" | "REJECTED"; comment: string };
-
 const KIND_LABEL = {
   RED_TRANSITION: "Red transition",
   ARREARS_ESCALATION: "Arrears escalation",
   OVERRIDE_APPROVAL: "Override approval",
 } as const;
 
-export function ManagerBoard({ alerts }: { alerts: BoardAlert[] }) {
+/** Open and decided alerts come from the database; a decision is saved on the server (ticket 7). */
+export function ManagerBoard({ open, decided }: { open: BoardAlert[]; decided: BoardAlert[] }) {
+  // Display-only until ticket 8, which checks the role on the server.
   const [role, setRole] = useState<"MANAGER" | "OFFICER">("MANAGER");
   const [tab, setTab] = useState<"OPEN" | "DECIDED">("OPEN");
-  const [decisions, setDecisions] = useState<Record<string, Decision>>({});
-  const [selectedId, setSelectedId] = useState<string | null>(alerts[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(open[0]?.id ?? null);
+  // A decided alert leaves the Open list at once, so its confirmation is kept here, not on its card.
+  const [confirmation, setConfirmation] = useState<string | null>(null);
 
-  const open = alerts.filter((a) => !decisions[a.id]);
-  const decided = alerts.filter((a) => decisions[a.id]);
   const list = tab === "OPEN" ? open : decided;
   const selected = list.find((a) => a.id === selectedId) ?? list[0] ?? null;
-
-  const decide = (id: string, d: Decision) => {
-    setDecisions((cur) => ({ ...cur, [id]: d }));
-    const next = open.find((a) => a.id !== id);
-    setSelectedId(next?.id ?? null);
-  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -65,6 +61,12 @@ export function ManagerBoard({ alerts }: { alerts: BoardAlert[] }) {
         </label>
       </div>
 
+      {confirmation && (
+        <p role="status" className="rounded-xl border border-[#cde6e3] bg-teal-soft px-5 py-3.5 text-sm text-teal-dark">
+          {confirmation} It is now in the Decided tab and the audit log.
+        </p>
+      )}
+
       <div className="flex flex-wrap items-start gap-5">
         <section aria-label={tab === "OPEN" ? "Open alerts" : "Decided alerts"} className="flex min-w-0 flex-[1_1_380px] flex-col gap-2.5">
           {list.length === 0 && (
@@ -87,8 +89,8 @@ export function ManagerBoard({ alerts }: { alerts: BoardAlert[] }) {
                   {a.priority}
                 </span>
                 <span className="text-[13px] font-medium text-muted">{KIND_LABEL[a.kind]}</span>
-                {decisions[a.id] && (
-                  <span className="text-[13px] font-medium text-teal-dark">· {decisions[a.id].status === "APPROVED" ? "Approved" : "Rejected"}</span>
+                {a.decision && (
+                  <span className="text-[13px] font-medium text-teal-dark">· {a.decision.status === "APPROVED" ? "Approved" : "Rejected"}</span>
                 )}
                 <span className="ml-auto text-xs text-faint">{a.createdAt}</span>
               </span>
@@ -99,37 +101,42 @@ export function ManagerBoard({ alerts }: { alerts: BoardAlert[] }) {
         </section>
 
         {selected && (
-          <ApprovalDetail
-            key={selected.id}
-            alert={selected}
-            decision={decisions[selected.id]}
-            canDecide={role === "MANAGER"}
-            onDecide={(d) => decide(selected.id, d)}
-          />
+          <ApprovalDetail key={selected.id} alert={selected} canDecide={role === "MANAGER"} onDecided={(m) => setConfirmation(`${selected.title}: ${m}`)} />
         )}
       </div>
     </div>
   );
 }
 
-function ApprovalDetail({
-  alert, decision, canDecide, onDecide,
-}: {
-  alert: BoardAlert;
-  decision?: Decision;
-  canDecide: boolean;
-  onDecide: (d: Decision) => void;
-}) {
-  const [comment, setComment] = useState("");
-  const [error, setError] = useState<string | null>(null);
+function DecideButtons({ alert }: { alert: BoardAlert }) {
+  const { pending } = useFormStatus();
+  return (
+    <div className="flex gap-2.5">
+      <button type="submit" name="decision" value="REJECT" disabled={pending} className="h-11 rounded-lg border border-[#e3b4b4] bg-white px-4 text-sm font-medium text-flag-red-fg disabled:opacity-60">
+        Reject
+      </button>
+      <button type="submit" name="decision" value="APPROVE" disabled={pending} className="h-11 rounded-lg bg-teal px-4 text-sm font-medium text-white hover:bg-teal-dark disabled:opacity-60">
+        {pending
+          ? "Saving…"
+          : alert.kind === "RED_TRANSITION"
+            ? "Approve & start notice"
+            : alert.kind === "OVERRIDE_APPROVAL"
+              ? `Approve ${FLAGS[alert.proposedFlag ?? alert.flag].label}`
+              : "Approve"}
+      </button>
+    </div>
+  );
+}
 
-  const reject = () => {
-    if (comment.trim().length < 10) {
-      setError("A comment of at least 10 characters is required to reject.");
-      return;
-    }
-    onDecide({ status: "REJECTED", comment });
-  };
+function ApprovalDetail({ alert, canDecide, onDecided }: { alert: BoardAlert; canDecide: boolean; onDecided: (message: string) => void }) {
+  const [state, formAction] = useActionState<DecisionFormState, FormData>(decideAlertAction, { ok: false });
+  useEffect(() => {
+    if (state.ok && state.message) onDecided(state.message);
+    // onDecided is recreated on each render; report each successful decision once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+  const decision = alert.decision;
+  const err = state.fieldErrors ?? {};
 
   return (
     <section aria-labelledby="detail-title" className="flex min-w-0 flex-[999_1_540px] flex-col rounded-xl border border-line bg-white">
@@ -175,50 +182,56 @@ function ApprovalDetail({
         </div>
 
         {decision ? (
-          <p role="status" className="rounded-lg bg-canvas px-3.5 py-3 text-sm">
-            <strong className="font-semibold">{decision.status === "APPROVED" ? "Approved" : "Rejected"}</strong>
-            {decision.comment ? ` · “${decision.comment}”` : ""} · recorded in the audit log{" "}
-            <span className="text-muted">(prototype: not saved)</span>
-          </p>
-        ) : canDecide ? (
+          <div role="status" className="flex flex-col gap-1 rounded-lg bg-canvas px-3.5 py-3 text-sm">
+            <span>
+              <strong className="font-semibold">{decision.status === "APPROVED" ? "Approved" : "Rejected"}</strong> by the Housing Manager ·{" "}
+              {decision.decidedAt}
+            </span>
+            {decision.comment && <span>“{decision.comment}”</span>}
+            {decision.prepared.length > 0 && <span className="text-muted">Prepared: {decision.prepared.join(", ")}.</span>}
+          </div>
+        ) : state.ok && state.message ? (
+          <p role="status" className="rounded-lg bg-teal-soft px-3.5 py-3 text-sm text-teal-dark">{state.message}</p>
+        ) : !canDecide ? (
+          <p className="text-sm text-muted">Only the Housing Manager can decide. Switch “Viewing as” to act.</p>
+        ) : null}
+      </div>
+
+      {!decision && !state.ok && canDecide ? (
+        // React resets a form after its action; the key remounts it with the typed comment as the default.
+        <form key={state.attempt ?? 0} action={formAction} noValidate className="flex flex-col gap-3 border-t border-line-soft px-6 py-4">
+          <input type="hidden" name="alertId" value={alert.id} />
           <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Comment (required to reject)
+            Comment (required to reject, optional to approve)
             <textarea
+              name="comment"
               rows={3}
-              value={comment}
-              onChange={(e) => { setComment(e.target.value); setError(null); }}
+              defaultValue={state.values?.comment}
+              aria-invalid={Boolean(err.comment)}
               placeholder="Add context for the officer and the audit log"
               className="resize-y rounded-lg border border-[#c9d3dc] px-3 py-2.5 text-sm font-normal"
             />
-            {error && <span role="alert" className="text-[13px] font-normal text-flag-red-fg">{error}</span>}
+            {err.comment && <span role="alert" className="text-[13px] font-normal text-flag-red-fg">{err.comment}</span>}
           </label>
-        ) : (
-          <p className="text-sm text-muted">Only the Housing Manager can decide. Switch “Viewing as” to act.</p>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft px-6 py-4">
-        <Link href={`/tenants/${alert.tenantId}`} className="inline-flex min-h-11 items-center text-sm font-medium text-teal no-underline">
-          Open full dossier
-        </Link>
-        {!decision && canDecide && (
-          <div className="flex gap-2.5">
-            <button type="button" onClick={reject} className="h-11 rounded-lg border border-[#e3b4b4] bg-white px-4 text-sm font-medium text-flag-red-fg">
-              Reject
-            </button>
-            <button
-              type="button"
-              onClick={() => onDecide({ status: "APPROVED", comment: comment.trim() })}
-              className="h-11 rounded-lg bg-teal px-4 text-sm font-medium text-white hover:bg-teal-dark"
-            >
-              {alert.kind === "RED_TRANSITION" ? "Approve & start notice" : alert.kind === "OVERRIDE_APPROVAL" ? `Approve ${FLAGS[alert.proposedFlag ?? alert.flag].label}` : "Approve recovery"}
-            </button>
+          {err.form && <p role="alert" className="text-[13px] text-flag-red-fg">{err.form}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link href={`/tenants/${alert.tenantId}`} className="inline-flex min-h-11 items-center text-sm font-medium text-teal no-underline">
+              Open full dossier
+            </Link>
+            <DecideButtons alert={alert} />
           </div>
-        )}
-      </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft px-6 py-4">
+          <Link href={`/tenants/${alert.tenantId}`} className="inline-flex min-h-11 items-center text-sm font-medium text-teal no-underline">
+            Open full dossier
+          </Link>
+        </div>
+      )}
     </section>
   );
 }
+
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
