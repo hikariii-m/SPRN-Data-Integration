@@ -17,7 +17,7 @@ export default async function DashboardPage({
   const notice = syncNotice(sync);
   const initialFlag = parseFlag(flag);
   const records = await getRecords();
-  const now = countByFlag(records, "current");
+  const now = countByFlag(records, "displayed"); // approved overrides applied (current_flags)
   const before = countByFlag(records, "previous");
 
   const rows: RegisterRow[] = records.map((r) => {
@@ -34,7 +34,8 @@ export default async function DashboardPage({
       arrears: r.current.input.arrearsMonths
         ? `${formatSen(r.current.input.arrearsSen)} · ${r.current.input.arrearsMonths} mo`
         : null,
-      flag: r.current.flag,
+      flag: r.display.flag,
+      overridden: r.display.overridden,
       change: prev && prev !== r.current.flag ? `${FLAGS[prev].label} → ${FLAGS[r.current.flag].label}` : "No change",
     };
   });

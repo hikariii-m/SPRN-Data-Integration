@@ -14,7 +14,9 @@ interface Props {
   unitId: string; // lower-cased unit code, the route id
   tenantName: string;
   unit: string;
-  flag: FlagStatus;
+  flag: FlagStatus; // the engine's result (what an override disagrees with)
+  /** The flag shown, which referrals follow (an approved override counts). Defaults to the engine's. */
+  displayFlag?: FlagStatus;
   /** Set when this flag result was already referred (one per agency per result). */
   referredOn?: string;
   /** Set while an override request waits for the Housing Manager (one at a time). */
@@ -28,10 +30,10 @@ const btnSecondary =
 const btnPrimary =
   "inline-flex h-11 items-center rounded-lg bg-teal px-4 text-sm font-medium text-white hover:bg-teal-dark";
 
-export function DossierActions({ unitId, tenantName, unit, flag, referredOn, pendingOverride }: Props) {
+export function DossierActions({ unitId, tenantName, unit, flag, displayFlag = flag, referredOn, pendingOverride }: Props) {
   const [open, setOpen] = useState<"referral" | "override" | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const defaultAgency = DEFAULT_AGENCY[flag];
+  const defaultAgency = DEFAULT_AGENCY[displayFlag];
 
   const finish = (message: string) => {
     setOpen(null);
@@ -55,7 +57,7 @@ export function DossierActions({ unitId, tenantName, unit, flag, referredOn, pen
       {defaultAgency && referredOn && (
         <p className="text-sm text-muted">Referred to {AGENCIES[defaultAgency].name} on {referredOn}.</p>
       )}
-      {!defaultAgency && <p className="text-sm text-muted">No referral route for {FLAGS[flag].label}.</p>}
+      {!defaultAgency && <p className="text-sm text-muted">No referral route for {FLAGS[displayFlag].label}.</p>}
       {pendingOverride && (
         <p className="text-sm text-muted">
           Override to {FLAGS[pendingOverride.proposedFlag].label} pending with the Housing Manager since {pendingOverride.since}.
@@ -69,7 +71,7 @@ export function DossierActions({ unitId, tenantName, unit, flag, referredOn, pen
 
       <Modal open={open === "referral"} onClose={() => setOpen(null)} labelledBy="ref-title">
         {defaultAgency && (
-          <ReferralForm unitId={unitId} tenantName={tenantName} unit={unit} flag={flag} onCancel={() => setOpen(null)} onDone={finish} />
+          <ReferralForm unitId={unitId} tenantName={tenantName} unit={unit} flag={displayFlag} onCancel={() => setOpen(null)} onDone={finish} />
         )}
       </Modal>
       <Modal open={open === "override"} onClose={() => setOpen(null)} labelledBy="ovr-title">

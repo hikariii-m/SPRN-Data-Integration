@@ -3,9 +3,9 @@
 
 import { asc, eq, sql } from "drizzle-orm";
 import { AGE_REFERENCE_YEAR } from "@/data/seed";
-import type { QuarterInput, Reason, SnapshotValues, TenantProfile } from "@/types/sprn";
+import type { FlagStatus, QuarterInput, Reason, SnapshotValues, TenantProfile } from "@/types/sprn";
 import type { Db } from "./connect";
-import { flagSnapshots, householdMembers, quarterInputs, tenants, units } from "./schema";
+import { currentFlags, flagSnapshots, householdMembers, quarterInputs, tenants, units } from "./schema";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const ROLE_ORDER = sql`CASE ${householdMembers.role} WHEN 'HEAD' THEN 0 WHEN 'SPOUSE' THEN 1 WHEN 'ADULT' THEN 2 ELSE 3 END`;
@@ -18,6 +18,8 @@ export function formatLeaseStart(isoDate: string): string {
 
 export interface TenantData {
   dbId: string; // tenants.id, for writes; never sent to the browser
+  /** From current_flags: the latest stored result's quarter and the flag it is shown with. */
+  display: { quarter: string; flag: FlagStatus; overridden: boolean } | null;
   profile: TenantProfile;
   inputs: QuarterInput[]; // oldest first
   snapshots: SnapshotValues[]; // stored only, oldest first
@@ -40,14 +42,16 @@ export async function loadTenantData(db: Db): Promise<TenantData[]> {
     .innerJoin(units, eq(tenants.unitId, units.id))
     .orderBy(asc(units.code));
 
-  const [members, inputs, snaps] = await Promise.all([
+  const [members, inputs, snaps, shown] = await Promise.all([
     db
       .select({ tenantId: householdMembers.tenantId, role: householdMembers.role, birthYear: householdMembers.birthYear, oku: householdMembers.oku })
       .from(householdMembers)
       .orderBy(asc(householdMembers.tenantId), ROLE_ORDER, asc(householdMembers.birthYear)),
     db.select().from(quarterInputs).orderBy(asc(quarterInputs.tenantId), asc(quarterInputs.quarter)),
     db.select().from(flagSnapshots).orderBy(asc(flagSnapshots.tenantId), asc(flagSnapshots.quarter)),
+    db.select().from(currentFlags),
   ]);
+  const shownBy = new Map(shown.map((c) => [c.tenantId, c]));
 
   const group = <T extends { tenantId: string }>(xs: T[]) => {
     const m = new Map<string, T[]>();
@@ -68,8 +72,10 @@ export async function loadTenantData(db: Db): Promise<TenantData[]> {
       arrearsMonths: i.arrearsMonths,
     }));
     const inputFor = new Map(tenantInputs.map((i) => [i.quarter, i]));
+    const c = shownBy.get(r.tenantId);
     return {
       dbId: r.tenantId,
+      display: c ? { quarter: c.quarter, flag: c.displayFlag, overridden: c.displayFlag !== c.engineFlag } : null,
       profile: {
         id: r.code.toLowerCase(),
         unit: r.code,
