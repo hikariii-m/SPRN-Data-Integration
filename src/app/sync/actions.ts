@@ -4,6 +4,7 @@
 // server picks the quarter, computes every flag and saves it in one transaction
 // (src/db/sync.ts). Until ticket 8 the sync always runs as the Officer.
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { describeError } from "@/db/connect";
@@ -18,6 +19,9 @@ export async function runSyncAction(): Promise<void> {
     redirect("/?sync=error");
   }
   // redirect() works by throwing, so it stays outside the try block above.
-  if (result.status === "synced") redirect("/sync?done=1");
+  if (result.status === "synced") {
+    revalidatePath("/", "layout"); // every page, incl. the Manager badge, shows the new quarter
+    redirect("/sync?done=1");
+  }
   redirect(`/?sync=${result.status}`);
 }

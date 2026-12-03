@@ -10,7 +10,7 @@ import "server-only";
 import { cache } from "react";
 import { PENDING_OVERRIDES } from "@/data/seed";
 import { loadAuditLog, type AuditRow } from "@/db/audit";
-import { loadOpenAlerts, loadSyncInfo, type StoredAlert } from "@/db/syncInfo";
+import { loadAlertsForQuarter, loadOpenAlerts, loadSyncInfo, type StoredAlert } from "@/db/syncInfo";
 import { getDb } from "@/db/client";
 import { loadTenantData } from "@/db/tenants";
 import { ACTOR_LABEL, describeAudit, formatAuditTime, type ActorRole } from "@/lib/audit";
@@ -98,6 +98,15 @@ function syncAlert(row: StoredAlert, r: TenantRecord): ManagerAlert {
       "The welfare route (eKasih / JKM) stays the first response.",
     ],
   };
+}
+
+/** The alerts a given sync raised, whatever has happened to them since. */
+export async function getSyncAlerts(quarter: string): Promise<ManagerAlert[]> {
+  const byId = new Map((await getRecords()).map((r) => [r.tenant.id, r]));
+  return (await loadAlertsForQuarter(getDb(), quarter)).flatMap((row) => {
+    const r = byId.get(row.unitCode.toLowerCase());
+    return r ? [syncAlert(row, r)] : [];
+  });
 }
 
 export async function getAlerts(): Promise<ManagerAlert[]> {

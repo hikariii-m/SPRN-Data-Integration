@@ -3,7 +3,7 @@ import { FlagBadge } from "@/components/FlagBadge";
 import { FLAGS, FLAG_ORDER } from "@/lib/flags";
 import { describeReasons } from "@/lib/reasons";
 import { formatAuditTime } from "@/lib/audit";
-import { countByFlag, getAlerts, getRecords, getSyncInfo, getTransitions } from "@/lib/records";
+import { countByFlag, getRecords, getSyncAlerts, getSyncInfo, getTransitions } from "@/lib/records";
 
 export const metadata = { title: "Sync results · SPRN" };
 
@@ -27,7 +27,7 @@ export default async function SyncResultsPage({
   const before = countByFlag(records, "previous");
   const after = countByFlag(records, "current");
   const transitions = await getTransitions();
-  const alerts = (await getAlerts()).filter((a) => a.kind !== "OVERRIDE_APPROVAL" && a.quarter === latest.quarter);
+  const alerts = await getSyncAlerts(latest.quarter);
 
   return (
     <main className="mx-auto flex max-w-[1360px] flex-col gap-6 px-4 pb-10 pt-7 sm:px-8">

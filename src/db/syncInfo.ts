@@ -32,6 +32,18 @@ export interface StoredAlert {
   createdAt: Date;
 }
 
+/** Sync alerts raised for one quarter, whatever their status (for the Sync results page). */
+export async function loadAlertsForQuarter(db: Db, quarter: string): Promise<StoredAlert[]> {
+  const rows = await db
+    .select({ id: managerAlerts.id, kind: managerAlerts.kind, quarter: managerAlerts.quarter, unitCode: units.code, createdAt: managerAlerts.createdAt })
+    .from(managerAlerts)
+    .innerJoin(tenants, eq(managerAlerts.tenantId, tenants.id))
+    .innerJoin(units, eq(tenants.unitId, units.id))
+    .where(eq(managerAlerts.quarter, quarter))
+    .orderBy(asc(managerAlerts.kind), asc(units.code));
+  return rows as StoredAlert[];
+}
+
 export async function loadOpenAlerts(db: Db): Promise<StoredAlert[]> {
   const rows = await db
     .select({ id: managerAlerts.id, kind: managerAlerts.kind, quarter: managerAlerts.quarter, unitCode: units.code, createdAt: managerAlerts.createdAt })

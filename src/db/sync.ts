@@ -49,7 +49,7 @@ function lastThreeArrears(inputs: QuarterInput[], quarter: string): number[] | n
 }
 
 /** Postgres unique violation on a given constraint, however the driver wraps it. */
-function isUniqueViolation(err: unknown, constraint: string): boolean {
+export function isUniqueViolation(err: unknown, constraint: string): boolean {
   for (let e: unknown = err; e && typeof e === "object"; e = (e as { cause?: unknown }).cause) {
     const x = e as { code?: string; constraint?: string; message?: string };
     if (x.code === "23505" && (x.constraint === constraint || x.message?.includes(constraint))) return true;
