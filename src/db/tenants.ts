@@ -17,6 +17,7 @@ export function formatLeaseStart(isoDate: string): string {
 }
 
 export interface TenantData {
+  dbId: string; // tenants.id, for writes; never sent to the browser
   profile: TenantProfile;
   inputs: QuarterInput[]; // oldest first
   snapshots: SnapshotValues[]; // stored only, oldest first
@@ -68,6 +69,7 @@ export async function loadTenantData(db: Db): Promise<TenantData[]> {
     }));
     const inputFor = new Map(tenantInputs.map((i) => [i.quarter, i]));
     return {
+      dbId: r.tenantId,
       profile: {
         id: r.code.toLowerCase(),
         unit: r.code,
