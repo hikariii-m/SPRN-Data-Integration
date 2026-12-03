@@ -15,6 +15,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  pgView,
   text,
   timestamp,
   unique,
@@ -256,6 +257,8 @@ export const managerAlerts = pgTable(
     check("manager_alerts_override_link", sql`(${t.kind} = 'OVERRIDE_APPROVAL') = (${t.overrideId} IS NOT NULL)`),
     // One alert per override.
     unique("manager_alerts_override_unique").on(t.overrideId),
+    // Lets a prepared action's (alert_id, tenant_id) point here.
+    unique("manager_alerts_id_tenant").on(t.id, t.tenantId),
     // At most one pending override per tenant: one OPEN override alert per tenant.
     uniqueIndex("manager_alerts_one_open_override").on(t.tenantId).where(sql`${t.kind} = 'OVERRIDE_APPROVAL' AND ${t.status} = 'OPEN'`),
     check("manager_alerts_status", sql`${t.status} IN ('OPEN', 'APPROVED', 'REJECTED')`),
@@ -267,6 +270,8 @@ export const managerAlerts = pgTable(
     ),
     check("manager_alerts_reject_comment", sql`${t.status} <> 'REJECTED' OR length(trim(coalesce(${t.comment}, ''))) > 0`),
     check("manager_alerts_comment_no_ic", sql`${t.comment} IS NULL OR ${t.comment} !~ '[0-9]{6}-?[0-9]{2}-?[0-9]{4}'`),
+    // A comment, when given, is 10–1,000 characters (ticket 7, decision E); rejecting needs one.
+    check("manager_alerts_comment_length", sql`${t.comment} IS NULL OR length(trim(${t.comment})) BETWEEN 10 AND 1000`),
     // A retried or concurrent sync cannot raise the same alert twice (DATABASE.md 3.5).
     uniqueIndex("manager_alerts_sync_unique").on(t.kind, t.tenantId, t.quarter).where(sql`${t.kind} <> 'OVERRIDE_APPROVAL'`),
     index("manager_alerts_status").on(t.status),
@@ -312,6 +317,30 @@ export const referrals = pgTable(
     // One referral per agency per flag result (decision B); a later sync allows a new one.
     unique("referrals_snapshot_agency").on(t.flagSnapshotId, t.agency),
     index("referrals_tenant_id").on(t.tenantId),
+  ],
+);
+
+// Ticket 7: what an approval prepares. JPN issues it outside the system; the
+// record is never edited. A trigger (migration 0018) refuses one unless its
+// alert is APPROVED and the kind fits the alert (BRIEF: nothing prepared
+// without approval).
+
+export const PREPARED_KINDS = ["REASSESSMENT_NOTICE", "TRANSITION_PLAN", "RECOVERY_CASE", "RESTRUCTURING_PLAN"] as const;
+
+export const preparedActions = pgTable(
+  "prepared_actions",
+  {
+    id: id(),
+    alertId: uuid("alert_id").notNull(),
+    tenantId: uuid("tenant_id").notNull(),
+    kind: text("kind", { enum: PREPARED_KINDS }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "prepared_actions_alert_fk", columns: [t.alertId, t.tenantId], foreignColumns: [managerAlerts.id, managerAlerts.tenantId] }),
+    check("prepared_actions_kind", sql`${t.kind} IN ('REASSESSMENT_NOTICE', 'TRANSITION_PLAN', 'RECOVERY_CASE', 'RESTRUCTURING_PLAN')`),
+    unique("prepared_actions_alert_kind").on(t.alertId, t.kind),
+    index("prepared_actions_tenant_id").on(t.tenantId),
   ],
 );
 
@@ -367,6 +396,17 @@ export const auditLog = pgTable(
     index("audit_log_tenant_at").on(t.tenantId, t.at.desc()),
   ],
 );
+
+/** Each tenant's latest stored result and the flag it is shown with (migrations 0007, 0018). Read-only. */
+export const currentFlags = pgView("current_flags", {
+  tenantId: uuid("tenant_id").notNull(),
+  quarter: text("quarter").notNull(),
+  flagSnapshotId: uuid("flag_snapshot_id").notNull(),
+  engineFlag: text("engine_flag", { enum: FLAGS_LIST }).notNull(),
+  displayFlag: text("display_flag", { enum: FLAGS_LIST }).notNull(),
+  pchiSen: integer("pchi_sen").notNull(),
+  quartersOverLimit: integer("quarters_over_limit").notNull(),
+}).existing();
 
 /** The role the app server acts as (`SET ROLE sprn_app`); created by a custom migration. */
 export const APP_ROLE = "sprn_app";
