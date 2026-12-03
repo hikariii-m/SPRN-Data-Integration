@@ -57,6 +57,20 @@
       "when": 1796258343243,
       "tag": "0007_current_flags_and_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796260220528,
+      "tag": "0008_manager_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796260221166,
+      "tag": "0009_sync_finish_and_alert_grants",
+      "breakpoints": true
     }
   ]
 }

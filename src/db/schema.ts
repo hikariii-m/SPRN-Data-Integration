@@ -182,6 +182,44 @@ export const flagSnapshots = pgTable(
   ],
 );
 
+// Ticket 4: alerts the sync raises for the Housing Manager. Ticket 6 adds
+// override alerts (OVERRIDE_APPROVAL with override_id), ticket 7 the decisions.
+
+export const SYNC_ALERT_KINDS = ["RED_TRANSITION", "ARREARS_ESCALATION"] as const;
+export const ALERT_STATUSES = ["OPEN", "APPROVED", "REJECTED"] as const;
+
+export const managerAlerts = pgTable(
+  "manager_alerts",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id").notNull(),
+    quarter: text("quarter").notNull(),
+    kind: text("kind").notNull(),
+    status: text("status", { enum: ALERT_STATUSES }).notNull().default("OPEN"),
+    decidedRole: text("decided_role"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    comment: text("comment"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // An alert points at the stored snapshot that raised it.
+    foreignKey({ name: "manager_alerts_snapshot_fk", columns: [t.tenantId, t.quarter], foreignColumns: [flagSnapshots.tenantId, flagSnapshots.quarter] }),
+    check("manager_alerts_kind", sql`${t.kind} IN ('RED_TRANSITION', 'ARREARS_ESCALATION')`),
+    check("manager_alerts_status", sql`${t.status} IN ('OPEN', 'APPROVED', 'REJECTED')`),
+    // Decided means a Manager decided it, with a time; open means neither.
+    check(
+      "manager_alerts_decision",
+      sql`(${t.status} = 'OPEN' AND ${t.decidedRole} IS NULL AND ${t.decidedAt} IS NULL)
+        OR (${t.status} <> 'OPEN' AND ${t.decidedRole} = 'MANAGER' AND ${t.decidedAt} IS NOT NULL)`,
+    ),
+    check("manager_alerts_reject_comment", sql`${t.status} <> 'REJECTED' OR length(trim(coalesce(${t.comment}, ''))) > 0`),
+    check("manager_alerts_comment_no_ic", sql`${t.comment} IS NULL OR ${t.comment} !~ '[0-9]{6}-?[0-9]{2}-?[0-9]{4}'`),
+    // A retried or concurrent sync cannot raise the same alert twice (DATABASE.md 3.5).
+    uniqueIndex("manager_alerts_sync_unique").on(t.kind, t.tenantId, t.quarter).where(sql`${t.kind} <> 'OVERRIDE_APPROVAL'`),
+    index("manager_alerts_status").on(t.status),
+  ],
+);
+
 // Ticket 2: the audit log. Append-only: triggers in migration 0003 reject every
 // UPDATE, DELETE and TRUNCATE (owner included), and the app role may only INSERT
 // and SELECT. `detail` holds codes and numbers, never sentences (DATABASE.md).
