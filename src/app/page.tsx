@@ -3,22 +3,9 @@ import { TenantRegister, type RegisterRow } from "@/components/TenantRegister";
 import { B40_LIMIT_IS_PLACEHOLDER, B40_PCHI_LIMIT_SEN } from "@/config/thresholds";
 import { FLAGS, FLAG_ORDER, formatSen, parseFlag } from "@/lib/flags";
 import { SyncButton } from "@/components/SyncButton";
+import { syncNotice } from "@/lib/syncNotice";
 import { formatAuditTime } from "@/lib/audit";
 import { countByFlag, getRecords, getSyncInfo } from "@/lib/records";
-
-const INFO = "border-[#cde6e3] bg-teal-soft text-teal-dark";
-const WARN = "border-flag-yellow/40 bg-flag-yellow-bg text-flag-yellow-fg";
-
-/** Messages after the Sync button, keyed by the result the server sent back. */
-const SYNC_NOTICE: Record<string, { tone: string; text: (quarter?: string, at?: string) => string }> = {
-  nothing_to_sync: {
-    tone: INFO,
-    text: (q, at) => (q ? `Nothing new to sync: ${q} was already synced on ${at}.` : "Nothing to sync: no agency data has arrived yet."),
-  },
-  already_synced: { tone: INFO, text: (q, at) => `Another sync of ${q ?? "this quarter"} finished first (${at ?? "just now"}). Nothing was changed twice.` },
-  incomplete: { tone: WARN, text: () => "Sync not run: agency data for the next quarter is missing for some units. Nothing was saved." },
-  error: { tone: WARN, text: () => "The sync could not be completed and nothing was saved. Please try again; if it keeps failing, tell the system owner." },
-};
 
 export default async function DashboardPage({
   searchParams,
@@ -27,7 +14,7 @@ export default async function DashboardPage({
 }) {
   const { flag, sync } = await searchParams;
   const { latest, previousQuarter } = await getSyncInfo();
-  const notice = SYNC_NOTICE[sync ?? ""];
+  const notice = syncNotice(sync);
   const initialFlag = parseFlag(flag);
   const records = await getRecords();
   const now = countByFlag(records, "current");
