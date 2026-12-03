@@ -70,11 +70,14 @@ The decision lives on its alert (one source of truth).
 `actor_role` OFFICER / MANAGER / SYSTEM (roles only, no names: there is no sign-in) ·
 `action` ⛔ one of SYNC_COMPLETED / FLAG_CHANGED / ALERT_RAISED / REFERRAL_SUBMITTED / OVERRIDE_REQUESTED / ALERT_APPROVED /
 ALERT_REJECTED (a new action is a one-line migration) · `tenant_id → tenants` (nullable) ·
-`entity_type`, `entity_id uuid` ⛔ both set or both null (null where the entity's table does not exist yet) ·
+`entity_type` ⛔ one of sync_runs / flag_snapshots / referrals / overrides / manager_alerts / prepared_actions,
+`entity_id uuid` ⛔ both set or both null (null where the entity's table does not exist yet) ·
 `detail jsonb` ⛔ a JSON object of codes and numbers, never sentences; its exact keys per action are checked with Zod before
 writing (`src/lib/audit.ts`), and ⛔ the IC pattern check runs on `detail::text` ·
 ⛔ **append-only**: row triggers reject UPDATE and DELETE and a statement trigger rejects TRUNCATE, **for every role,
-the owner included**; removing them takes a new migration. Agency replies are never logged (Out in the brief).
+the owner included**, and they are `ENABLE ALWAYS`, so they fire even with `session_replication_role = replica`;
+removing them takes a new migration. `at` comes only from the database clock: the app's `writeAudit` cannot set it
+(only the demo seed loads earlier entries with their original times). Agency replies are never logged (Out in the brief).
 
 **View `current_flags`**: each tenant's latest snapshot, replaced by the flag of an APPROVED override if one exists,
 with both shown. The dashboard filters on this view; the engine's result stays in `flag_snapshots`.
