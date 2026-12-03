@@ -56,7 +56,7 @@ describe("seed", () => {
   });
 
   it("does not add them twice", async () => {
-    expect(await seedDatabase(db, TENANTS, PAST_AUDIT)).toEqual({ tenants: 0, auditEntries: 0 });
+    expect(await seedDatabase(db, TENANTS, PAST_AUDIT)).toEqual({ tenants: 0, quarterInputs: 0, snapshots: 0, auditEntries: 0 });
   });
 
   it("contains no agency reply and no names, only roles", async () => {
@@ -156,8 +156,8 @@ describe("seed, on a branch seeded before ticket 2", () => {
     const pg = drizzle(fresh, { schema });
     await migrate(pg, { migrationsFolder: "drizzle" });
     const fdb = pg as unknown as Db;
-    expect(await seedDatabase(fdb, TENANTS)).toEqual({ tenants: 12, auditEntries: 0 });
-    expect(await seedDatabase(fdb, TENANTS, PAST_AUDIT)).toEqual({ tenants: 0, auditEntries: 5 });
+    expect(await seedDatabase(fdb, TENANTS)).toEqual({ tenants: 12, quarterInputs: 48, snapshots: 0, auditEntries: 0 });
+    expect(await seedDatabase(fdb, TENANTS, PAST_AUDIT)).toEqual({ tenants: 0, quarterInputs: 0, snapshots: 0, auditEntries: 5 });
     await fresh.close();
   });
 

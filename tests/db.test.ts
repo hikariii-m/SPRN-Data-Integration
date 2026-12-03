@@ -9,7 +9,7 @@ import { TENANTS } from "@/data/seed";
 import { directDatabaseUrl, type Db } from "@/db/connect";
 import * as schema from "@/db/schema";
 import { assertSeedAllowed, leaseStartToDate, ringgitToSen, seedDatabase, toSeedRows } from "@/db/seed";
-import { formatLeaseStart, loadTenantSeeds } from "@/db/tenants";
+import { formatLeaseStart, loadTenantData } from "@/db/tenants";
 
 let client: PGlite;
 let db: Db;
@@ -65,7 +65,7 @@ describe("seed", () => {
   });
 
   it("does nothing the second time (preview rebuilds)", async () => {
-    expect(await seedDatabase(db, TENANTS)).toEqual({ tenants: 0, auditEntries: 0 });
+    expect(await seedDatabase(db, TENANTS)).toEqual({ tenants: 0, quarterInputs: 0, snapshots: 0, auditEntries: 0 });
     const res = await client.query<{ n: number }>("SELECT count(*)::int AS n FROM tenants");
     expect(res.rows[0].n).toBe(12);
   });
@@ -92,20 +92,32 @@ describe("seed", () => {
 });
 
 describe("the app role reads", () => {
-  it("every tenant back exactly as seeded, joined to the in-memory quarters by unit code", async () => {
-    const loaded = await asApp(() => loadTenantSeeds(db, TENANTS));
-    expect(loaded.map((t) => t.unit)).toEqual(TENANTS.map((t) => t.unit).sort());
-    const normalise = (ts: typeof TENANTS) => sortByUnit(ts).map((t) => ({ ...t, members: sortMembers(t.members) }));
-    expect(normalise(loaded)).toEqual(normalise(TENANTS));
+  it("every tenant back exactly as seeded, in sen, with their four quarters of inputs", async () => {
+    const loaded = await asApp(() => loadTenantData(db));
+    expect(loaded.map((t) => t.profile.unit)).toEqual(TENANTS.map((t) => t.unit).sort());
+    for (const seed of sortByUnit(TENANTS)) {
+      const t = loaded.find((x) => x.profile.unit === seed.unit)!;
+      const rows = toSeedRows(seed);
+      expect(t.profile).toEqual({
+        id: seed.id,
+        unit: seed.unit,
+        block: seed.block,
+        name: seed.name,
+        icRef: seed.icRef,
+        leaseStart: seed.leaseStart,
+        monthlyRentSen: seed.monthlyRentRM * 100,
+        declaredIncomeSen: seed.declaredIncomeRM * 100,
+        declaredHouseholdSize: seed.declaredHouseholdSize,
+        members: expect.any(Array),
+      });
+      expect(sortMembers(t.profile.members)).toEqual(sortMembers(seed.members));
+      expect(t.inputs).toEqual(rows.quarters);
+    }
   });
 
   it("household members in head, spouse, adult, child order", async () => {
-    const [ninth] = (await asApp(() => loadTenantSeeds(db, TENANTS))).filter((t) => t.unit === "LS2-B-05-09");
-    expect(ninth.members.map((m) => m.role)).toEqual(["HEAD", "ADULT", "CHILD", "CHILD", "CHILD", "CHILD"]);
-  });
-
-  it("fails loudly when a unit has no quarter data", async () => {
-    await expect(asApp(() => loadTenantSeeds(db, TENANTS.slice(1)))).rejects.toThrow(/No quarter data/);
+    const [ninth] = (await asApp(() => loadTenantData(db))).filter((t) => t.profile.unit === "LS2-B-05-09");
+    expect(ninth.profile.members.map((m) => m.role)).toEqual(["HEAD", "ADULT", "CHILD", "CHILD", "CHILD", "CHILD"]);
   });
 });
 

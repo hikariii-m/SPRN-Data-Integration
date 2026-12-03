@@ -1,21 +1,23 @@
 import { ManagerBoard, type BoardAlert } from "@/components/ManagerBoard";
+import { formatSen } from "@/lib/flags";
+import { describeReasons } from "@/lib/reasons";
 import { getAlerts, getRecords } from "@/lib/records";
 
 export const metadata = { title: "Manager centre · SPRN" };
 
 export default async function ManagerCentrePage() {
-  const records = new Map((await getRecords()).map((r) => [r.seed.id, r]));
+  const records = new Map((await getRecords()).map((r) => [r.tenant.id, r]));
   const alerts: BoardAlert[] = (await getAlerts()).flatMap((a) => {
     const r = records.get(a.tenantId);
     if (!r) return [];
     return [{
       ...a,
       flag: r.current.flag,
-      reasons: r.current.reasons,
-      history: r.history.slice(-2).map((h) => ({ quarter: h.quarter, pchi: h.pchi, flag: h.flag })),
+      reasons: describeReasons(r.current.reasons),
+      history: r.history.slice(-2).map((h) => ({ quarter: h.quarter, pchiSen: h.pchiSen, flag: h.flag })),
       quartersOverLimit: r.current.quartersOverLimit,
       arrears: r.current.input.arrearsMonths
-        ? `RM ${r.current.input.arrearsRM.toLocaleString("en-MY")} · ${r.current.input.arrearsMonths} months`
+        ? `${formatSen(r.current.input.arrearsSen)} · ${r.current.input.arrearsMonths} months`
         : "None",
     }];
   });

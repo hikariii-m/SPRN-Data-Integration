@@ -93,6 +93,19 @@ export const AGENCIES: Record<Agency, { name: string; description: string; reque
   },
 };
 
-export function formatRM(n: number): string {
-  return `RM ${n.toLocaleString("en-MY")}`;
+/**
+ * Integer sen → "RM 1,234" (whole ringgit) or "RM 1,234.56". Formatting only:
+ * the number itself never becomes a float ringgit amount anywhere else.
+ */
+export function formatSen(sen: number): string {
+  const sign = sen < 0 ? "−" : "";
+  const abs = Math.abs(sen);
+  const whole = Math.trunc(abs / 100).toLocaleString("en-MY");
+  const rest = abs % 100;
+  return rest === 0 ? `${sign}RM ${whole}` : `${sign}RM ${whole}.${String(rest).padStart(2, "0")}`;
+}
+
+/** Integer tenths → "3.2". */
+export function formatTenths(tenths: number): string {
+  return `${Math.trunc(tenths / 10)}.${Math.abs(tenths % 10)}`;
 }

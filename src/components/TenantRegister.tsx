@@ -12,7 +12,7 @@ export interface RegisterRow {
   block: "A" | "B";
   name: string;
   household: string;
-  pchi: number;
+  pchi: string; // formatted on the server, e.g. "RM 738.46"
   arrears: string | null;
   flag: FlagStatus;
   change: string;
@@ -94,7 +94,7 @@ export function TenantRegister({
               <th scope="col" className="px-5 py-2.5 font-medium">Unit</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Tenant</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Household</th>
-              <th scope="col" className="px-3 py-2.5 text-right font-medium">PCHI (RM/mo)</th>
+              <th scope="col" className="px-3 py-2.5 text-right font-medium">PCHI / mo</th>
               <th scope="col" className="px-3 py-2.5 text-right font-medium">Arrears</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Flag</th>
               <th scope="col" className="px-3 py-2.5 font-medium">This quarter</th>
@@ -107,7 +107,7 @@ export function TenantRegister({
                 <td className="px-5 py-3 font-mono text-[13px]">{r.unit}</td>
                 <td className="px-3 py-3">{r.name}</td>
                 <td className="px-3 py-3 text-muted">{r.household}</td>
-                <td className="px-3 py-3 text-right font-mono text-[13px]">{r.pchi.toLocaleString("en-MY")}</td>
+                <td className="px-3 py-3 text-right font-mono text-[13px]">{r.pchi}</td>
                 <td className={`px-3 py-3 text-right font-mono text-[13px] ${r.arrears ? "" : "text-faint"}`}>
                   {r.arrears ?? "—"}
                 </td>

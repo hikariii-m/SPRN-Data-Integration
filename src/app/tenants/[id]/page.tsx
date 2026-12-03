@@ -2,8 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DossierActions } from "@/components/DossierActions";
 import { FlagBadge } from "@/components/FlagBadge";
-import { B40_LIMIT_IS_PLACEHOLDER, B40_PCHI_LIMIT_RM } from "@/config/thresholds";
-import { FLAGS, formatRM } from "@/lib/flags";
+import { B40_LIMIT_IS_PLACEHOLDER } from "@/config/thresholds";
+import { FLAGS, formatSen, formatTenths } from "@/lib/flags";
+import { describeReasons } from "@/lib/reasons";
 import { getAuditForTenant, getRecord } from "@/lib/records";
 
 const ROLE_LABEL = { HEAD: "Head", SPOUSE: "Spouse", ADULT: "Adult", CHILD: "Child" } as const;
@@ -14,21 +15,23 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
   const record = await getRecord(id);
   if (!record) notFound();
 
-  const { seed, current, history } = record;
+  const { tenant: seed, current, history } = record;
+  const ekasih = current.input.ekasih;
   const okuCount = seed.members.filter((m) => m.oku).length;
-  const incomeChange = Math.round(((current.input.incomeRM - seed.declaredIncomeRM) / seed.declaredIncomeRM) * 100);
+  // Display only: whole percent change from integer sen (Math.round, halves round up).
+  const incomeChange = seed.declaredIncomeSen === 0 ? 0 : Math.round(((current.input.incomeSen - seed.declaredIncomeSen) * 100) / seed.declaredIncomeSen);
   const audit = await getAuditForTenant(seed.id);
   const f = FLAGS[current.flag];
 
   const compare = [
-    { label: "Gross household income", before: `${formatRM(seed.declaredIncomeRM)} / mo`, now: `${formatRM(current.input.incomeRM)} / mo`, source: "LHDN" },
+    { label: "Gross household income", before: `${formatSen(seed.declaredIncomeSen)} / mo`, now: `${formatSen(current.input.incomeSen)} / mo`, source: "LHDN" },
     { label: "Household size", before: String(seed.declaredHouseholdSize), now: String(seed.members.length), source: "PADU" },
     { label: "OKU members", before: "—", now: String(okuCount), source: "PADU" },
-    { label: "Poverty registry", before: "—", now: EKASIH_LABEL[seed.ekasih], source: "eKasih" },
+    { label: "Poverty registry", before: "—", now: EKASIH_LABEL[ekasih], source: "eKasih" },
     {
       label: "Rental arrears",
       before: "None",
-      now: current.input.arrearsMonths ? `${formatRM(current.input.arrearsRM)} · ${current.input.arrearsMonths} months` : "None",
+      now: current.input.arrearsMonths ? `${formatSen(current.input.arrearsSen)} · ${current.input.arrearsMonths} months` : "None",
       source: "SPRN",
     },
   ];
@@ -44,7 +47,7 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
             <FlagBadge flag={current.flag} withCategory size="md" />
           </div>
           <span className="text-sm text-muted">
-            Unit <span className="font-mono">{seed.unit}</span> · Lease since {seed.leaseStart} · Rent {formatRM(seed.monthlyRentRM)}/mo · IC ref{" "}
+            Unit <span className="font-mono">{seed.unit}</span> · Lease since {seed.leaseStart} · Rent {formatSen(seed.monthlyRentSen)}/mo · IC ref{" "}
             <span className="font-mono">{seed.icRef}</span>
           </span>
         </div>
@@ -56,14 +59,14 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
           <section className={`rounded-xl border px-5.5 py-4.5 ${f.panel}`}>
             <h2 className={`mb-2.5 text-base font-semibold ${f.text}`}>Why this household is flagged {f.label}</h2>
             <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed">
-              {current.reasons.map((r) => <li key={r}>{r}</li>)}
+              {describeReasons(current.reasons).map((r) => <li key={r}>{r}</li>)}
               {incomeChange !== 0 && (
                 <li>Verified income is {Math.abs(incomeChange)}% {incomeChange < 0 ? "lower" : "higher"} than declared at onboarding.</li>
               )}
-              {(okuCount > 0 || seed.ekasih !== "NONE") && (
+              {(okuCount > 0 || ekasih !== "NONE") && (
                 <li>
                   {okuCount > 0 ? `${okuCount} OKU member(s)` : "No OKU members"}
-                  {seed.ekasih !== "NONE" ? `; registered ${EKASIH_LABEL[seed.ekasih]} in eKasih.` : "."}
+                  {ekasih !== "NONE" ? `; registered ${EKASIH_LABEL[ekasih]} in eKasih.` : "."}
                 </li>
               )}
             </ul>
@@ -73,18 +76,18 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
           <section className="flex flex-col gap-3.5 rounded-xl border border-line bg-white px-5.5 py-4.5">
             <h2 className="text-base font-semibold">Per Capita Household Index</h2>
             <div className="flex flex-wrap items-center gap-3 text-sm">
-              <Term label="Gross household income (LHDN)" value={formatRM(current.input.incomeRM)} />
+              <Term label="Gross household income (LHDN)" value={formatSen(current.input.incomeSen)} />
               <span aria-hidden="true" className="text-xl text-faint">÷</span>
               <span className="text-xl text-faint">(</span>
-              <Term label="Adjusted household size" value={String(record.adjustedSize)} />
+              <Term label="Adjusted household size" value={formatTenths(current.household.adjustedSizeTenths)} />
               <span aria-hidden="true" className="text-xl text-faint">+</span>
-              <Term label="Vulnerability weight (eKasih, OKU)" value={String(record.vulnerabilityWeight)} />
+              <Term label="Vulnerability weight (eKasih, OKU)" value={formatTenths(current.household.vulnerabilityTenths)} />
               <span className="text-xl text-faint">)</span>
               <span aria-hidden="true" className="text-xl text-faint">=</span>
-              <Term label="PCHI" value={formatRM(current.pchi)} highlight={f.badge} />
+              <Term label="PCHI" value={formatSen(current.pchiSen)} highlight={f.badge} />
             </div>
             <span className="text-xs text-muted">
-              Limit {formatRM(B40_PCHI_LIMIT_RM)}
+              Limit {formatSen(current.limitSen)}
               {B40_LIMIT_IS_PLACEHOLDER ? " (placeholder, not official)" : ""} · weights are proposed values pending JPN sign-off
             </span>
           </section>
@@ -125,7 +128,7 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
               {history.map((h) => (
                 <li key={h.quarter} className="flex items-center justify-between gap-2 text-sm">
                   <span className="font-mono text-[13px] text-muted">{h.quarter}</span>
-                  <span className="font-mono text-[13px]">{formatRM(h.pchi)}</span>
+                  <span className="font-mono text-[13px]">{formatSen(h.pchiSen)}</span>
                   <FlagBadge flag={h.flag} />
                 </li>
               ))}
