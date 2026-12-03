@@ -134,6 +134,10 @@ describe("the app role", () => {
       const snap = classifyQuarter({ quarter: "2027-Q1", incomeSen: 150_000, ekasih: "MISKIN", arrearsSen: 0, arrearsMonths: 0 }, [{ role: "HEAD", oku: false }], 0);
       await db.insert(flagSnapshots).values(snapshotRow(snap, tid, run.id));
       expect((await one<{ n: number }>("SELECT count(*)::int AS n FROM flag_snapshots WHERE quarter = '2027-Q1'")).n).toBe(1);
+      // current_flags now picks the newer quarter for this tenant, across the year end; others stay on Q3.
+      const latest = await client.query<{ quarter: string; tenant_id: string }>("SELECT quarter, tenant_id FROM current_flags");
+      expect(latest.rows.find((r) => r.tenant_id === tid)?.quarter).toBe("2027-Q1");
+      expect(latest.rows.filter((r) => r.tenant_id !== tid).every((r) => r.quarter === "2026-Q3")).toBe(true);
       await client.exec("ROLLBACK");
     });
   });

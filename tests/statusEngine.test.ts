@@ -1,10 +1,12 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { CONFIG_VERSION, POLICY } from "@/config/thresholds";
 import { TENANTS } from "@/data/seed";
 import { toSeedRows } from "@/db/seed";
 import { buildHistory } from "@/lib/history";
 import { describeReason } from "@/lib/reasons";
-import { classify, classifyHistory, classifyQuarter, computePchiSen, householdOf, type EngineConfig } from "@/lib/statusEngine";
+import { classify, classifyHistory, classifyQuarter, computePchiSen, householdOf, nextQuarter, type EngineConfig } from "@/lib/statusEngine";
+import { formatSen } from "@/lib/flags";
 import type { QuarterInput } from "@/types/sprn";
 
 // One test per precedence rule (architecture.md §5), plus the edges. All sen and tenths.
@@ -63,9 +65,14 @@ describe("computePchiSen", () => {
     expect(() => computePchiSen(100.5, 10, 0)).toThrow();
     expect(() => computePchiSen(-1, 10, 0)).toThrow();
   });
-  it("stays exact for the largest household income the seed could hold", () => {
-    // 2^31−1 sen (int column max) × 20 is far below 2^53, so integer maths never loses precision.
-    expect(Number.isSafeInteger(2_147_483_647 * 20)).toBe(true);
+  it("stays exact at the largest income an integer column can hold", () => {
+    // 2,147,483,647 sen × 10 ÷ 1.0 person: intermediate values stay far below 2^53.
+    expect(computePchiSen(2_147_483_647, 10, 0)).toBe(2_147_483_647);
+    expect(computePchiSen(2_147_483_647, 30, 0)).toBe(715_827_882); // 715,827,882.33 → down
+  });
+  it("refuses an empty household rather than dividing by zero", () => {
+    const h = householdOf([], "NONE");
+    expect(() => computePchiSen(100_000, h.adjustedSizeTenths, h.vulnerabilityTenths)).toThrow(/denominator/);
   });
 });
 
@@ -93,6 +100,18 @@ describe("classifyHistory", () => {
     const inputs = [q("2026-Q1", 120_000), q("2026-Q2", 80_000), q("2026-Q3", 120_000)];
     expect(classifyHistory(inputs, single, cfg).map((s) => s.quartersOverLimit)).toEqual([1, 0, 1]);
   });
+  it("does not count a missing quarter as 'in a row'", () => {
+    const inputs = [q("2026-Q1", 120_000), q("2026-Q3", 125_000)]; // Q2 missing
+    expect(classifyHistory(inputs, single, cfg).map((s) => [s.quartersOverLimit, s.flag])).toEqual([
+      [1, "YELLOW"],
+      [1, "YELLOW"],
+    ]);
+  });
+  it("carries the streak across a year end", () => {
+    const inputs = [q("2026-Q4", 120_000), q("2027-Q1", 125_000)];
+    expect(classifyHistory(inputs, single, cfg).map((s) => s.flag)).toEqual(["YELLOW", "RED"]);
+    expect(nextQuarter("2026-Q4")).toBe("2027-Q1");
+  });
   it("records the limit and config version each result used", () => {
     const [s] = classifyHistory([q("2026-Q1", 80_000)], single, cfg);
     expect([s.limitSen, s.configVersion]).toEqual([100_000, "test"]);
@@ -110,6 +129,11 @@ describe("buildHistory", () => {
       ["2026-Q3", "RED", 3, false],
     ]);
   });
+  it("breaks the streak across a gap between a stored and a computed quarter", () => {
+    const inputs = [q("2026-Q1", 120_000), q("2026-Q3", 125_000)];
+    const stored = classifyHistory(inputs.slice(0, 1), single, cfg);
+    expect(buildHistory(single, inputs, stored, cfg).map((s) => s.flag)).toEqual(["YELLOW", "YELLOW"]);
+  });
   it("never recomputes a stored quarter, even if the rules have changed since", () => {
     const inputs = [q("2026-Q1", 95_000)];
     const stored = classifyHistory(inputs, single, cfg); // YELLOW under a RM 1,000 limit
@@ -120,6 +144,9 @@ describe("buildHistory", () => {
 
 describe("the integer engine gives the same flags as the old ringgit engine", () => {
   // Flags and streaks for Q1–Q4, recorded from the floating-point engine just before ticket 3 replaced it.
+  // Covers the 12 demo tenants only. For other inputs the result can differ at the band edges, on purpose:
+  // the old engine rounded PCHI to whole ringgit first (RM 899.60 → 900, Yellow); the new one compares
+  // in sen (89,960 sen, Green), which is the more exact reading of the rule.
   const BEFORE: Record<string, string> = {
     "LS2-A-03-07": "GREEN:0 GREEN:0 GREEN:0 AMBER:0",
     "LS2-B-11-02": "YELLOW:1 PURPLE:2 PURPLE:3 PURPLE:4",
@@ -148,11 +175,31 @@ describe("the integer engine gives the same flags as the old ringgit engine", ()
   });
 });
 
+// Each config version is pinned to a fingerprint of the policy numbers. Changing a number changes the
+// fingerprint, so the test fails until a NEW version is added below and set in thresholds.ts. Never
+// edit an existing line: snapshots already stored carry those versions.
+const VERSION_FINGERPRINTS: Record<string, string> = {
+  "2026-12-03.1-placeholder": "750a8be1892ca19c",
+};
+
+function fingerprint(value: unknown): string {
+  const stable = (v: unknown): unknown =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, stable(x)]))
+      : v;
+  return createHash("sha256").update(JSON.stringify(stable(value))).digest("hex").slice(0, 16);
+}
+
 describe("config version", () => {
   it("changes whenever a policy number changes", () => {
-    // If this fails, you changed a number in src/config/thresholds.ts: bump CONFIG_VERSION,
-    // then update both values below in the same commit.
-    expect(CONFIG_VERSION).toBe("2026-12-03.1-placeholder");
+    // If this fails, you changed a number in src/config/thresholds.ts: bump CONFIG_VERSION there and
+    // add a new line to VERSION_FINGERPRINTS with the fingerprint shown in the failure.
+    expect({ version: CONFIG_VERSION, fingerprint: fingerprint(POLICY) }).toEqual({
+      version: CONFIG_VERSION,
+      fingerprint: VERSION_FINGERPRINTS[CONFIG_VERSION],
+    });
+  });
+  it("lists the numbers it covers", () => {
     expect(POLICY).toEqual({
       B40_PCHI_LIMIT_SEN: 100_000,
       YELLOW_BAND_PERCENT: 10,
@@ -162,6 +209,9 @@ describe("config version", () => {
       EKASIH_WEIGHT_TENTHS: { NONE: 0, MISKIN: 5, MISKIN_TEGAR: 10 },
       OKU_WEIGHT_TENTHS: 5,
     });
+  });
+  it("formats money from sen, keeping the sign", () => {
+    expect([formatSen(73_846), formatSen(100_000), formatSen(-50), formatSen(0)]).toEqual(["RM 738.46", "RM 1,000", "−RM 0.50", "RM 0"]);
   });
   it("is stamped on every computed quarter", () => {
     const s = classifyQuarter(q("2026-Q1", 50_000), single, 0);
