@@ -7,6 +7,8 @@ import { formatAuditTime } from "@/lib/audit";
 import { AGENCIES, DEFAULT_AGENCY, FLAGS, formatSen, formatTenths, requestLabel } from "@/lib/flags";
 import { describeReasons } from "@/lib/reasons";
 import { getAuditForTenant, getPendingOverride, getRecord, getReferrals } from "@/lib/records";
+import { can } from "@/lib/roles";
+import { getRole } from "@/lib/session";
 
 const ROLE_LABEL = { HEAD: "Head", SPOUSE: "Spouse", ADULT: "Adult", CHILD: "Child" } as const;
 const EKASIH_LABEL = { NONE: "Not registered", MISKIN: "Miskin", MISKIN_TEGAR: "Miskin tegar" } as const;
@@ -24,6 +26,7 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
   const audit = await getAuditForTenant(seed.id);
   const referrals = await getReferrals(seed.id);
   const pendingOverride = await getPendingOverride(seed.id);
+  const role = await getRole();
   // One referral per agency per flag result: already done for this result?
   // Referrals follow the displayed flag (an approved override counts; ticket 7, decision C).
   const currentReferral = referrals.find((r) => r.quarter === current.quarter && r.agency === DEFAULT_AGENCY[display.flag]);
@@ -62,15 +65,19 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
             <span className="font-mono">{seed.icRef}</span>
           </span>
         </div>
-        <DossierActions
-          unitId={seed.id}
-          tenantName={seed.name}
-          unit={seed.unit}
-          flag={current.flag}
-          displayFlag={display.flag}
-          referredOn={currentReferral ? formatAuditTime(currentReferral.createdAt) : undefined}
-          pendingOverride={pendingOverride ? { proposedFlag: pendingOverride.proposedFlag, since: formatAuditTime(pendingOverride.createdAt) } : undefined}
-        />
+        {can(role, "refer") ? (
+          <DossierActions
+            unitId={seed.id}
+            tenantName={seed.name}
+            unit={seed.unit}
+            flag={current.flag}
+            displayFlag={display.flag}
+            referredOn={currentReferral ? formatAuditTime(currentReferral.createdAt) : undefined}
+            pendingOverride={pendingOverride ? { proposedFlag: pendingOverride.proposedFlag, since: formatAuditTime(pendingOverride.createdAt) } : undefined}
+          />
+        ) : (
+          <p className="max-w-xs text-sm text-muted">Referrals and override requests are made by the Officer. Decisions are in the Manager centre.</p>
+        )}
       </section>
 
       <div className="flex flex-wrap items-start gap-5">
