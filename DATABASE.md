@@ -91,8 +91,8 @@ escalation → recovery case if that quarter's result was Purple, otherwise a re
 prepare nothing. App role: INSERT + SELECT.
 
 **Decisions on manager_alerts** (ticket 7): the app role may update only `status`, `decided_role`, `decided_at`, `comment`
-(column grant), with a conditional `WHERE status = 'OPEN'`. ⛔ A trigger (ENABLE ALWAYS) refuses any change once decided and
-any change to other columns, for every role, and refuses **approving** an override whose result is no longer the tenant's
+(column grant), with a conditional `WHERE status = 'OPEN'`. ⛔ A trigger (ENABLE ALWAYS) refuses any change once decided, any update that does not decide
+(no comment on an open alert), and any change to other columns, for every role, and refuses **approving** an override whose result is no longer the tenant's
 latest (rejecting is still allowed). ⛔ A comment, when given, is 10–1,000 characters with no IC; rejecting requires one.
 Until ticket 8 the decider is recorded as MANAGER. The decision, prepared actions and audit entry are one transaction.
 
