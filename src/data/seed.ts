@@ -141,7 +141,7 @@ export const PENDING_OVERRIDES: {
  */
 export type SeedAuditEntry = AuditInput extends infer T
   ? T extends AuditInput
-    ? Omit<T, "tenantId" | "at" | "entityType" | "entityId"> & { at: string; unit?: string }
+    ? Omit<T, "tenantId" | "entityType" | "entityId"> & { at: string; unit?: string }
     : never
   : never;
 

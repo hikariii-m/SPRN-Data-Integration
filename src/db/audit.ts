@@ -7,8 +7,23 @@ import { parseAuditInput, type AuditInput } from "@/lib/audit";
 import type { Db } from "./connect";
 import { auditLog, tenants, units } from "./schema";
 
-/** Validates the entry (Zod) and inserts it. Pass the transaction of the change being recorded. */
-export async function writeAudit(db: Db, input: AuditInput): Promise<{ id: number }> {
+/**
+ * Validates the entry (Zod) and inserts it, timestamped by the database clock.
+ * Pass the transaction of the change being recorded. Callers cannot set the time.
+ */
+export function writeAudit(db: Db, input: AuditInput): Promise<{ id: number }> {
+  return insertAudit(db, input);
+}
+
+/**
+ * SEED ONLY: loads an earlier entry with its original time. Owner role, demo
+ * branches only (the seed refuses production). Never call from app code.
+ */
+export function insertSeedAudit(db: Db, input: AuditInput, at: Date): Promise<{ id: number }> {
+  return insertAudit(db, input, at);
+}
+
+async function insertAudit(db: Db, input: AuditInput, at?: Date): Promise<{ id: number }> {
   const entry = parseAuditInput(input);
   const [row] = await db
     .insert(auditLog)
@@ -19,7 +34,7 @@ export async function writeAudit(db: Db, input: AuditInput): Promise<{ id: numbe
       entityType: entry.entityType,
       entityId: entry.entityId,
       detail: entry.detail,
-      ...(entry.at ? { at: entry.at } : {}),
+      ...(at ? { at } : {}),
     })
     .returning({ id: auditLog.id });
   return row;

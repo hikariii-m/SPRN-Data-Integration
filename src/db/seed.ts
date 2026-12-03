@@ -5,7 +5,7 @@
 import { count, eq } from "drizzle-orm";
 import { AGE_REFERENCE_YEAR, type SeedAuditEntry } from "@/data/seed";
 import type { AuditInput } from "@/lib/audit";
-import { writeAudit } from "./audit";
+import { insertSeedAudit } from "./audit";
 import type { TenantSeed } from "@/types/sprn";
 import type { Db } from "./connect";
 import { auditLog, householdMembers, tenants, units } from "./schema";
@@ -99,7 +99,7 @@ export async function seedDatabase(
       for (const { unit, at, ...entry } of pastAudit) {
         const tenantId = unit ? ids.get(unit) : null;
         if (unit && !tenantId) throw new Error(`Seed audit entry refers to unknown unit ${unit}`);
-        await writeAudit(tx, { ...entry, tenantId, at: new Date(at) } as AuditInput);
+        await insertSeedAudit(tx, { ...entry, tenantId } as AuditInput, new Date(at));
         auditCount += 1;
       }
     }

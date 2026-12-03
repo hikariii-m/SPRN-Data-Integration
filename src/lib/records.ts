@@ -10,7 +10,7 @@ import { CURRENT_QUARTER, LAST_SYNC_AT, LAST_SYNC_AT_ISO, PENDING_OVERRIDES, TEN
 import { loadAuditLog } from "@/db/audit";
 import { getDb } from "@/db/client";
 import { loadTenantSeeds } from "@/db/tenants";
-import { ACTOR_LABEL, describeAudit, formatAuditTime, type ActorRole } from "@/lib/audit";
+import { ACTOR_LABEL, describeAudit, formatAuditTime, mergeAuditEvents, type ActorRole, type AuditEvent } from "@/lib/audit";
 import { FLAGS, FLAG_ORDER } from "@/lib/flags";
 import { adjustedHouseholdSize, classifyHistory, vulnerabilityWeight } from "@/lib/statusEngine";
 import type { AuditEntry, FlagStatus, ManagerAlert, TenantRecord, TenantSeed } from "@/types/sprn";
@@ -122,15 +122,6 @@ export async function getAlerts(): Promise<ManagerAlert[]> {
   return alerts;
 }
 
-interface AuditEvent {
-  key: string;
-  at: Date;
-  actorRole: ActorRole;
-  action: string;
-  unitCode: string | null;
-  detail: unknown;
-}
-
 /** The current-quarter sync entries, generated from the engine until ticket 4 writes them for real. */
 async function generatedSyncEvents(): Promise<AuditEvent[]> {
   const at = new Date(LAST_SYNC_AT_ISO);
@@ -186,9 +177,7 @@ async function auditEvents(unitCode?: string): Promise<AuditEvent[]> {
     unitCode: r.unitCode,
     detail: r.detail,
   }));
-  const generated = (await generatedSyncEvents()).filter((e) => !unitCode || e.unitCode === unitCode);
-  // Stable sort: entries at the same moment keep their order (sync summary first).
-  return [...generated, ...stored].sort((a, b) => b.at.getTime() - a.at.getTime());
+  return mergeAuditEvents(await generatedSyncEvents(), stored, unitCode);
 }
 
 export async function getAuditLog(): Promise<AuditEntry[]> {

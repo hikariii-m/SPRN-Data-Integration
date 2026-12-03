@@ -4,7 +4,7 @@
 // second set of strings here, not a data change.
 
 import { z } from "zod";
-import { ACTOR_ROLES, AUDIT_ACTIONS } from "@/db/schema";
+import { ACTOR_ROLES, AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from "@/db/schema";
 import { AGENCIES, FLAGS, FLAG_ORDER } from "@/lib/flags";
 import type { Agency, AlertKind, FlagStatus } from "@/types/sprn";
 
@@ -13,7 +13,8 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 const quarter = z.string().regex(/^[0-9]{4}-Q[1-4]$/);
 const flag = z.enum(FLAG_ORDER as [FlagStatus, ...FlagStatus[]]);
-const count = z.number().int().nonnegative();
+// Bounded so a count can never look like a 12-digit IC number to the database check.
+const count = z.number().int().nonnegative().max(1_000_000);
 const alertKind = z.enum(["RED_TRANSITION", "ARREARS_ESCALATION", "OVERRIDE_APPROVAL"] satisfies AlertKind[]);
 const agency = z.enum(Object.keys(AGENCIES) as [Agency, ...Agency[]]);
 
@@ -35,9 +36,8 @@ const auditBase = z.strictObject({
   detail: z.unknown(),
   actorRole: z.enum(ACTOR_ROLES),
   tenantId: z.uuid().nullable().default(null),
-  entityType: z.string().regex(/^[a-z_]+$/).nullable().default(null),
+  entityType: z.enum(AUDIT_ENTITY_TYPES).nullable().default(null),
   entityId: z.uuid().nullable().default(null),
-  at: z.date().optional(),
 });
 
 /**
@@ -54,15 +54,15 @@ export function parseAuditInput(input: AuditInput) {
   return { ...base, detail };
 }
 
+/** One audit entry as the code writes it. There is no `at`: the database clock (`now()`) is the only clock. */
 export type AuditInput = {
   [A in AuditAction]: {
     action: A;
     detail: AuditDetail<A>;
     actorRole: ActorRole;
     tenantId?: string | null;
-    entityType?: string | null;
+    entityType?: (typeof AUDIT_ENTITY_TYPES)[number] | null;
     entityId?: string | null;
-    at?: Date;
   };
 }[AuditAction];
 
@@ -121,4 +121,26 @@ const KL_PARTS = new Intl.DateTimeFormat("en-US", {
 export function formatAuditTime(at: Date): string {
   const p = Object.fromEntries(KL_PARTS.formatToParts(at).map((x) => [x.type, x.value]));
   return `${p.weekday} ${p.day} ${p.month} ${p.year}, ${p.hour}:${p.minute}`;
+}
+
+// ---------- Merging stored and generated entries ----------
+
+export interface AuditEvent {
+  key: string;
+  at: Date;
+  actorRole: ActorRole;
+  action: string;
+  unitCode: string | null;
+  detail: unknown;
+}
+
+/**
+ * Newest first. Entries at the same moment keep their input order, generated
+ * before stored (so a sync summary stays above its flag changes). With a unit
+ * code, generated entries for other units are dropped; stored entries are
+ * expected to be filtered by the query already.
+ */
+export function mergeAuditEvents(generated: AuditEvent[], stored: AuditEvent[], unitCode?: string): AuditEvent[] {
+  const gen = unitCode ? generated.filter((e) => e.unitCode === unitCode) : generated;
+  return [...gen, ...stored].sort((a, b) => b.at.getTime() - a.at.getTime());
 }
