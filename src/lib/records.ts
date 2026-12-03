@@ -10,6 +10,7 @@ import "server-only";
 import { cache } from "react";
 import { PENDING_OVERRIDES } from "@/data/seed";
 import { loadAuditLog, type AuditRow } from "@/db/audit";
+import { loadReferrals, type StoredReferral } from "@/db/referrals";
 import { loadAlertsForQuarter, loadOpenAlerts, loadSyncInfo, type StoredAlert } from "@/db/syncInfo";
 import { getDb } from "@/db/client";
 import { loadTenantData } from "@/db/tenants";
@@ -150,6 +151,12 @@ function toEntry(r: AuditRow): AuditEntry {
     tenantId: r.unitCode?.toLowerCase(),
     detail: describeAudit(r.action, r.detail),
   };
+}
+
+/** One tenant's referrals, newest first. */
+export async function getReferrals(id: string): Promise<StoredReferral[]> {
+  if (!UNIT_ID.test(id)) return [];
+  return loadReferrals(getDb(), id.toUpperCase());
 }
 
 export async function getAuditLog(): Promise<AuditEntry[]> {
