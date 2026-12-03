@@ -1,115 +1,140 @@
-// Pure TypeScript flag engine (architecture.md §5). No React, no dates read
-// inside: the same input always gives the same output. Imported by server
-// code only, so the browser never decides a flag.
+// Pure TypeScript flag engine (architecture.md §5). No React, no dates, no
+// floating point: money is integer sen, weights are integer tenths, and the
+// same input always gives the same output. Imported by server code only, so
+// the browser never decides a flag. Reasons are codes with numbers; the screen
+// turns them into sentences (src/lib/reasons.ts).
 
 import {
   ARREARS_MIN_MONTHS,
-  B40_PCHI_LIMIT_RM,
-  EKASIH_WEIGHTS,
-  MEMBER_WEIGHTS,
-  OKU_WEIGHT,
+  B40_PCHI_LIMIT_SEN,
+  CONFIG_VERSION,
+  EKASIH_WEIGHT_TENTHS,
+  MEMBER_WEIGHT_TENTHS,
+  OKU_WEIGHT_TENTHS,
   RED_CONSECUTIVE_QUARTERS,
-  YELLOW_BAND,
+  YELLOW_BAND_PERCENT,
 } from "@/config/thresholds";
-import type {
-  EkasihCategory,
-  FlagResult,
-  HouseholdMember,
-  QuarterInput,
-  QuarterSnapshot,
-} from "@/types/sprn";
+import type { EkasihCategory, FlagResult, Household, HouseholdMember, QuarterInput, Reason, SnapshotValues } from "@/types/sprn";
 
 export interface EngineConfig {
-  limit: number;
-  band: number;
+  limitSen: number;
+  bandPercent: number;
   redQuarters: number;
   arrearsMinMonths: number;
+  version: string;
 }
 
 export const DEFAULT_CONFIG: EngineConfig = {
-  limit: B40_PCHI_LIMIT_RM,
-  band: YELLOW_BAND,
+  limitSen: B40_PCHI_LIMIT_SEN,
+  bandPercent: YELLOW_BAND_PERCENT,
   redQuarters: RED_CONSECUTIVE_QUARTERS,
   arrearsMinMonths: ARREARS_MIN_MONTHS,
+  version: CONFIG_VERSION,
 };
 
-const round1 = (n: number) => Math.round(n * 10) / 10;
+/** The engine needs only each member's role and OKU status (not their age). */
+export type MemberLike = Pick<HouseholdMember, "role" | "oku">;
 
-export function adjustedHouseholdSize(members: HouseholdMember[]): number {
-  return round1(members.reduce((sum, m) => sum + MEMBER_WEIGHTS[m.role], 0));
+const isAdult = (m: MemberLike) => m.role !== "CHILD";
+
+/** Household weights and counts, in tenths and whole people. */
+export function householdOf(members: MemberLike[], ekasih: EkasihCategory): Household {
+  const okuMembers = members.filter((m) => m.oku).length;
+  return {
+    adjustedSizeTenths: members.reduce((sum, m) => sum + MEMBER_WEIGHT_TENTHS[m.role], 0),
+    vulnerabilityTenths: EKASIH_WEIGHT_TENTHS[ekasih] + okuMembers * OKU_WEIGHT_TENTHS,
+    adults: members.filter(isAdult).length,
+    children: members.filter((m) => !isAdult(m)).length,
+    okuMembers,
+  };
 }
 
-export function vulnerabilityWeight(members: HouseholdMember[], ekasih: EkasihCategory): number {
-  const okuCount = members.filter((m) => m.oku).length;
-  return round1(EKASIH_WEIGHTS[ekasih] + okuCount * OKU_WEIGHT);
-}
-
-/** PCHI = income ÷ (adjusted household size + vulnerability weight), whole ringgit. */
-export function computePchi(incomeRM: number, adjustedSize: number, vulnWeight: number): number {
-  const denominator = adjustedSize + vulnWeight;
-  if (denominator <= 0) throw new Error("Household denominator must be positive");
-  return Math.round(incomeRM / denominator);
+/**
+ * PCHI in sen = round(income_sen × 10 ÷ (adjusted_size_tenths + vulnerability_tenths)),
+ * half rounded up (DATABASE.md). Integer arithmetic only.
+ */
+export function computePchiSen(incomeSen: number, adjustedSizeTenths: number, vulnerabilityTenths: number): number {
+  const denominator = adjustedSizeTenths + vulnerabilityTenths;
+  if (!Number.isInteger(incomeSen) || incomeSen < 0) throw new Error("Income must be whole, non-negative sen");
+  if (!Number.isInteger(denominator) || denominator <= 0) throw new Error("Household denominator must be a positive whole number of tenths");
+  const numerator = incomeSen * 10;
+  return Math.floor((2 * numerator + denominator) / (2 * denominator));
 }
 
 /**
  * Classify one quarter. Rules are checked in order and the first match wins
  * (architecture.md §5):
- *  1. In arrears and over the limit        → PURPLE
+ *  1. In arrears and over the limit        → PURPLE (notes if Red also applies)
  *  2. In arrears and at/under the limit    → AMBER
  *  3. Over the limit ≥ N quarters in a row → RED
- *  4. Within ±band of the limit, or over it for fewer than N quarters → YELLOW
+ *  4. Over the limit for fewer than N quarters, or within ±band of it → YELLOW
  *  5. Otherwise                            → GREEN
  */
 export function classify(
-  pchi: number,
+  pchiSen: number,
   arrearsMonths: number,
   quartersOverLimit: number,
   cfg: EngineConfig = DEFAULT_CONFIG,
 ): FlagResult {
-  const over = pchi > cfg.limit;
+  const over = pchiSen > cfg.limitSen;
   const inArrears = arrearsMonths >= cfg.arrearsMinMonths;
-  const inBand = Math.abs(pchi - cfg.limit) <= cfg.limit * cfg.band;
-  const reasons: string[] = [];
+  // |pchi − limit| ≤ limit × band%, kept in integers.
+  const inBand = Math.abs(pchiSen - cfg.limitSen) * 100 <= cfg.limitSen * cfg.bandPercent;
+  const base = { pchiSen, limitSen: cfg.limitSen };
+  const reasons: Reason[] = [];
 
   if (inArrears && over) {
-    reasons.push(`In arrears for ${arrearsMonths} month(s) while PCHI RM ${pchi} is above the limit: ability to pay is established.`);
-    if (quartersOverLimit >= cfg.redQuarters) {
-      reasons.push(`Also meets Red criteria: over the limit ${quartersOverLimit} quarters in a row.`);
-    }
-    return { flag: "PURPLE", pchi, quartersOverLimit, reasons };
+    reasons.push({ code: "ARREARS_OVER_LIMIT", ...base, arrearsMonths });
+    if (quartersOverLimit >= cfg.redQuarters) reasons.push({ code: "ALSO_MEETS_RED", quartersOverLimit });
+    return { flag: "PURPLE", pchiSen, quartersOverLimit, reasons };
   }
   if (inArrears) {
-    reasons.push(`In arrears for ${arrearsMonths} month(s) while PCHI RM ${pchi} is at or below the limit: reads as inability to pay.`);
-    return { flag: "AMBER", pchi, quartersOverLimit, reasons };
+    reasons.push({ code: "ARREARS_AT_OR_UNDER_LIMIT", ...base, arrearsMonths });
+    return { flag: "AMBER", pchiSen, quartersOverLimit, reasons };
   }
   if (quartersOverLimit >= cfg.redQuarters) {
-    reasons.push(`PCHI above the limit for ${quartersOverLimit} quarters in a row, with no arrears.`);
-    return { flag: "RED", pchi, quartersOverLimit, reasons };
+    reasons.push({ code: "OVER_LIMIT_STREAK", ...base, quartersOverLimit });
+    return { flag: "RED", pchiSen, quartersOverLimit, reasons };
   }
   if (over) {
-    reasons.push(`PCHI above the limit for ${quartersOverLimit} quarter so far: monitor before reassessment.`);
-    return { flag: "YELLOW", pchi, quartersOverLimit, reasons };
+    reasons.push({ code: "OVER_LIMIT_FIRST", ...base, quartersOverLimit });
+    return { flag: "YELLOW", pchiSen, quartersOverLimit, reasons };
   }
   if (inBand) {
-    reasons.push(`PCHI RM ${pchi} is within ±${Math.round(cfg.band * 100)}% of the limit: boundary case to monitor.`);
-    return { flag: "YELLOW", pchi, quartersOverLimit, reasons };
+    reasons.push({ code: "NEAR_LIMIT", ...base, bandPercent: cfg.bandPercent });
+    return { flag: "YELLOW", pchiSen, quartersOverLimit, reasons };
   }
-  reasons.push(`PCHI RM ${pchi} is below the limit and rent is up to date.`);
-  return { flag: "GREEN", pchi, quartersOverLimit, reasons };
+  reasons.push({ code: "BELOW_LIMIT", ...base });
+  return { flag: "GREEN", pchiSen, quartersOverLimit, reasons };
 }
 
-/** Run the engine over every quarter in order, tracking consecutive quarters over the limit. */
-export function classifyHistory(
-  quarters: QuarterInput[],
-  adjustedSize: number,
-  vulnWeight: number,
+/**
+ * Everything a flag snapshot stores for one quarter: the inputs used, the rule
+ * used and the result. `previousStreak` is the previous quarter's
+ * quarters_over_limit (0 for the first quarter).
+ */
+export function classifyQuarter(
+  input: QuarterInput,
+  members: MemberLike[],
+  previousStreak: number,
   cfg: EngineConfig = DEFAULT_CONFIG,
-): QuarterSnapshot[] {
-  let streak = 0;
-  return quarters.map((input) => {
-    const pchi = computePchi(input.incomeRM, adjustedSize, vulnWeight);
-    streak = pchi > cfg.limit ? streak + 1 : 0;
-    const result = classify(pchi, input.arrearsMonths, streak, cfg);
-    return { ...result, quarter: input.quarter, input };
-  });
+): SnapshotValues {
+  const household = householdOf(members, input.ekasih);
+  const pchiSen = computePchiSen(input.incomeSen, household.adjustedSizeTenths, household.vulnerabilityTenths);
+  const streak = pchiSen > cfg.limitSen ? previousStreak + 1 : 0;
+  const result = classify(pchiSen, input.arrearsMonths, streak, cfg);
+  return { ...result, quarter: input.quarter, input, household, limitSen: cfg.limitSen, configVersion: cfg.version };
+}
+
+/** Runs the engine over quarters in order (oldest first), carrying the streak. */
+export function classifyHistory(
+  inputs: QuarterInput[],
+  members: MemberLike[],
+  cfg: EngineConfig = DEFAULT_CONFIG,
+): SnapshotValues[] {
+  const out: SnapshotValues[] = [];
+  for (const input of inputs) {
+    out.push(classifyQuarter(input, members, out.at(-1)?.quartersOverLimit ?? 0, cfg));
+  }
+  return out;
 }
