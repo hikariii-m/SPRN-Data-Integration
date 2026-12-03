@@ -98,10 +98,11 @@ export const AGENCIES: Record<Agency, { name: string; description: string; reque
  * the number itself never becomes a float ringgit amount anywhere else.
  */
 export function formatSen(sen: number): string {
-  const ringgit = Math.trunc(sen / 100);
-  const rest = Math.abs(sen % 100);
-  const whole = ringgit.toLocaleString("en-MY");
-  return rest === 0 ? `RM ${whole}` : `RM ${whole}.${String(rest).padStart(2, "0")}`;
+  const sign = sen < 0 ? "−" : "";
+  const abs = Math.abs(sen);
+  const whole = Math.trunc(abs / 100).toLocaleString("en-MY");
+  const rest = abs % 100;
+  return rest === 0 ? `${sign}RM ${whole}` : `${sign}RM ${whole}.${String(rest).padStart(2, "0")}`;
 }
 
 /** Integer tenths → "3.2". */

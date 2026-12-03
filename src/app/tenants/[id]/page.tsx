@@ -18,7 +18,7 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
   const { tenant: seed, current, history } = record;
   const ekasih = current.input.ekasih;
   const okuCount = seed.members.filter((m) => m.oku).length;
-  // Whole percent, from integer sen (rounded half away from zero).
+  // Display only: whole percent change from integer sen (Math.round, halves round up).
   const incomeChange = seed.declaredIncomeSen === 0 ? 0 : Math.round(((current.input.incomeSen - seed.declaredIncomeSen) * 100) / seed.declaredIncomeSen);
   const audit = await getAuditForTenant(seed.id);
   const f = FLAGS[current.flag];

@@ -94,7 +94,7 @@ export function TenantRegister({
               <th scope="col" className="px-5 py-2.5 font-medium">Unit</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Tenant</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Household</th>
-              <th scope="col" className="px-3 py-2.5 text-right font-medium">PCHI (RM/mo)</th>
+              <th scope="col" className="px-3 py-2.5 text-right font-medium">PCHI / mo</th>
               <th scope="col" className="px-3 py-2.5 text-right font-medium">Arrears</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Flag</th>
               <th scope="col" className="px-3 py-2.5 font-medium">This quarter</th>
