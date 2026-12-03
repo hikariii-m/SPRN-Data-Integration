@@ -34,17 +34,23 @@ generated migrations (house rule 8). Status: v1.0, approved by the owner after a
 `birth_year int` · `oku boolean` · ⛔ exactly one HEAD per tenant (partial unique index)
 
 **quarter_inputs** (agency data as received, never edited): `tenant_id` · `quarter text` ⛔ `~ '^[0-9]{4}-Q[1-4]$'` ·
-`income_sen` · `ekasih` NONE / MISKIN / MISKIN_TEGAR · `arrears_sen` · `arrears_months` ⛔ all ≥ 0 ·
+`income_sen` · `ekasih` ⛔ NONE / MISKIN / MISKIN_TEGAR (per quarter) · `arrears_sen` · `arrears_months` ⛔ all ≥ 0 ·
 ⛔ unique (tenant_id, quarter)
 
-**sync_runs** (never edited): `scheme text` · `quarter text` · `run_by_role` ⛔ = OFFICER · `started_at`, `finished_at` ·
-⛔ **unique (scheme, quarter)**: the same quarter cannot be synced twice (book 3.4)
+**sync_runs** (created in ticket 3, used by the Sync button in ticket 4): `scheme text default 'LS2'` · `quarter text` ⛔ format ·
+`run_by_role` ⛔ = OFFICER · `started_at`, `finished_at` ⛔ not before start ·
+⛔ **unique (scheme, quarter)**: the same quarter cannot be synced twice (book 3.4) · unique (id, quarter), so snapshots can point at both.
+The app role has INSERT + SELECT only; ticket 4 decides whether `finished_at` is written at insert or needs a column-level UPDATE grant.
 
-**flag_snapshots** (the engine's result, never edited or recomputed): `tenant_id` · `quarter` · `sync_run_id → sync_runs` ·
+**flag_snapshots** (the engine's result, never edited or recomputed): `tenant_id` · `quarter` ·
+⛔ (`sync_run_id`, `quarter`) → sync_runs (id, quarter): a snapshot's quarter always matches its run ·
+⛔ (`tenant_id`, `quarter`) → quarter_inputs: a snapshot only exists for stored inputs ·
 inputs used: `income_sen`, `adjusted_size_tenths`, `vulnerability_tenths`, `arrears_months`, household counts
 (`adults`, `children`, `oku_members`) · rule used: `limit_sen`, `config_version` · result: `pchi_sen`,
-`quarters_over_limit`, `flag` · `reasons jsonb` (reason **codes** + numbers, shown in BM or English) ·
-⛔ unique (tenant_id, quarter)
+`quarters_over_limit`, `flag` ⛔ one of the five · `reasons jsonb` ⛔ a non-empty array of reason **codes** + numbers
+(shown in BM or English), ⛔ no IC pattern · ⛔ counts and money ≥ 0, household size > 0, limit > 0, config version not blank ·
+⛔ unique (tenant_id, quarter). `config_version` comes from `CONFIG_VERSION` in `src/config/thresholds.ts`; a test fails if
+a policy number changes without it.
 
 **referrals** (never edited): `tenant_id` · `flag_snapshot_id → flag_snapshots` (the flag it acted on) · `agency`
 ⛔ one of the four routes in the brief · `requests text[]` ⛔ not empty · `notes` ⛔ ≥ 10 characters, no IC ·
@@ -81,6 +87,9 @@ removing them takes a new migration. `at` comes only from the database clock: th
 
 **View `current_flags`**: each tenant's latest snapshot, replaced by the flag of an APPROVED override if one exists,
 with both shown. The dashboard filters on this view; the engine's result stays in `flag_snapshots`.
+Ticket 3 creates it with `engine_flag` = `display_flag` (latest snapshot only); ticket 7 replaces it to apply approved
+overrides. Until the Sync button stores Q4 (ticket 4), the pages compute the latest quarter on read from its stored inputs,
+without saving it, so the screens show Q4 as before.
 
 ## Who can change what (enforced by database permissions)
 - **Migration role** (the Neon owner role) owns the tables, runs migrations and the seed. Only the owner uses it (house rule 8).

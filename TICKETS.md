@@ -10,9 +10,9 @@ different model (Sonnet) → fix → owner merges.
 | 0 | Housekeeping: BRIEF.md, CLAUDE.md, vercel.json (Next.js, sin1, Node 22), CI checks; lockfile + `npm ci` | Done |
 | — | Database design (`DATABASE.md`, reviewed) | Done |
 | 1 | Neon + Drizzle setup, two database roles, units / tenants / household_members, seed; dashboard and dossier read them from the database | Done |
-| 2 | audit_log with append-only trigger; audit page reads it | In review |
-| 3 | quarter_inputs, flag_snapshots, view current_flags; engine and dossier read from the database | |
-| 4 | Sync as one transaction, unique (scheme, quarter); writes snapshots, alerts and audit rows | |
+| 2 | audit_log with append-only trigger; audit page reads it | Done |
+| 3 | quarter_inputs, flag_snapshots, view current_flags (and the sync_runs table); integer engine; engine and dossier read from the database | In review |
+| 4 | Sync button as one transaction (sync_runs exists since ticket 3); writes snapshots, alerts and audit rows | |
 | 5 | Referrals: server-side validation, unique submit_key, audit row, shown as "submitted" | |
 | 6 | Override requests: reason required, raises a Manager alert | |
 | 7 | Manager decisions: conditional update, comment required to reject, prepared actions, role checked on the server | |
