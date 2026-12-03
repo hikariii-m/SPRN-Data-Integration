@@ -1,14 +1,16 @@
 import "server-only";
 
-// Server-side assembly: reads units, tenants and household members from the
-// database (ticket 1), runs the flag engine over them with the in-memory quarter
+// Server-side assembly: reads units, tenants, household members (ticket 1) and
+// the audit log (ticket 2) from the database, runs the flag engine over them with the in-memory quarter
 // data, and derives alerts and the audit log. Pages call these functions; the
 // browser only receives the results.
 
 import { cache } from "react";
-import { LAST_SYNC_AT, PAST_AUDIT, PENDING_OVERRIDES, TENANTS } from "@/data/seed";
+import { CURRENT_QUARTER, LAST_SYNC_AT, LAST_SYNC_AT_ISO, PENDING_OVERRIDES, TENANTS } from "@/data/seed";
+import { loadAuditLog } from "@/db/audit";
 import { getDb } from "@/db/client";
 import { loadTenantSeeds } from "@/db/tenants";
+import { ACTOR_LABEL, describeAudit, formatAuditTime, type ActorRole } from "@/lib/audit";
 import { FLAGS, FLAG_ORDER } from "@/lib/flags";
 import { adjustedHouseholdSize, classifyHistory, vulnerabilityWeight } from "@/lib/statusEngine";
 import type { AuditEntry, FlagStatus, ManagerAlert, TenantRecord, TenantSeed } from "@/types/sprn";
@@ -120,41 +122,80 @@ export async function getAlerts(): Promise<ManagerAlert[]> {
   return alerts;
 }
 
-/** Newest first. Current-quarter sync entries are generated from the engine. */
-export async function getAuditLog(): Promise<AuditEntry[]> {
+interface AuditEvent {
+  key: string;
+  at: Date;
+  actorRole: ActorRole;
+  action: string;
+  unitCode: string | null;
+  detail: unknown;
+}
+
+/** The current-quarter sync entries, generated from the engine until ticket 4 writes them for real. */
+async function generatedSyncEvents(): Promise<AuditEvent[]> {
+  const at = new Date(LAST_SYNC_AT_ISO);
   const transitions = await getTransitions();
   const alerts = (await getAlerts()).filter((a) => a.kind !== "OVERRIDE_APPROVAL");
-  const generated: AuditEntry[] = [
+  const byId = new Map((await getRecords()).map((r) => [r.seed.id, r.seed.unit]));
+  return [
     {
-      id: "a-sync-q4",
-      at: LAST_SYNC_AT,
-      actor: "System",
+      key: "gen-sync",
+      at,
+      actorRole: "SYSTEM",
       action: "SYNC_COMPLETED",
-      detail: `Quarterly MyGDX sync 2026-Q3 → 2026-Q4: ${transitions.length} flag changes, ${alerts.length} alerts raised.`,
+      unitCode: null,
+      detail: { from: "2026-Q3", to: CURRENT_QUARTER, flagChanges: transitions.length, alertsRaised: alerts.length },
     },
     ...transitions.map((t, i) => ({
-      id: `a-flag-${i}`,
-      at: LAST_SYNC_AT,
-      actor: "System",
+      key: `gen-flag-${i}`,
+      at,
+      actorRole: "SYSTEM" as const,
       action: "FLAG_CHANGED",
-      tenantId: t.record.seed.id,
-      detail: `${t.record.seed.unit}: ${FLAGS[t.from].label} → ${FLAGS[t.to].label}.`,
+      unitCode: t.record.seed.unit,
+      detail: { quarter: CURRENT_QUARTER, from: t.from, to: t.to },
     })),
     ...alerts.map((a) => ({
-      id: `a-alert-${a.id}`,
-      at: LAST_SYNC_AT,
-      actor: "System",
+      key: `gen-alert-${a.id}`,
+      at,
+      actorRole: "SYSTEM" as const,
       action: "ALERT_RAISED",
-      tenantId: a.tenantId,
-      detail: `${a.kind === "RED_TRANSITION" ? "Red transition" : "Arrears escalation"}: ${a.title}.`,
+      unitCode: byId.get(a.tenantId) ?? null,
+      detail: { kind: a.kind },
     })),
   ];
-  const past = [...PAST_AUDIT];
-  const after = past.filter((e) => e.at.startsWith("Tue 1 Dec"));
-  const before = past.filter((e) => !e.at.startsWith("Tue 1 Dec"));
-  return [...after.reverse(), ...generated, ...before.reverse()];
+}
+
+function toEntry(e: AuditEvent): AuditEntry {
+  return {
+    id: e.key,
+    at: formatAuditTime(e.at),
+    actor: ACTOR_LABEL[e.actorRole] ?? e.actorRole,
+    action: e.action,
+    tenantId: e.unitCode?.toLowerCase(),
+    detail: describeAudit(e.action, e.detail),
+  };
+}
+
+/** Stored entries (database) and generated ones, merged newest first. */
+async function auditEvents(unitCode?: string): Promise<AuditEvent[]> {
+  const stored = (await loadAuditLog(getDb(), { unitCode })).map((r) => ({
+    key: `db-${r.id}`,
+    at: r.at,
+    actorRole: r.actorRole as ActorRole,
+    action: r.action,
+    unitCode: r.unitCode,
+    detail: r.detail,
+  }));
+  const generated = (await generatedSyncEvents()).filter((e) => !unitCode || e.unitCode === unitCode);
+  // Stable sort: entries at the same moment keep their order (sync summary first).
+  return [...generated, ...stored].sort((a, b) => b.at.getTime() - a.at.getTime());
+}
+
+export async function getAuditLog(): Promise<AuditEntry[]> {
+  return (await auditEvents()).map(toEntry);
 }
 
 export async function getAuditForTenant(id: string): Promise<AuditEntry[]> {
-  return (await getAuditLog()).filter((e) => e.tenantId === id);
+  if (!UNIT_ID.test(id)) return [];
+  return (await auditEvents(id.toUpperCase())).map(toEntry);
 }

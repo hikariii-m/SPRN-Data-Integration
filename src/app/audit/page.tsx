@@ -1,16 +1,17 @@
 import Link from "next/link";
+import type { AuditAction } from "@/lib/audit";
 import { getAuditLog, getRecords } from "@/lib/records";
 
 export const metadata = { title: "Audit log · SPRN" };
 
-const ACTION_LABEL: Record<string, string> = {
+const ACTION_LABEL: Record<AuditAction, string> = {
   SYNC_COMPLETED: "Sync completed",
   FLAG_CHANGED: "Flag changed",
   ALERT_RAISED: "Alert raised",
-  ALERT_RESOLVED: "Alert resolved",
   REFERRAL_SUBMITTED: "Referral submitted",
-  REFERRAL_ACKNOWLEDGED: "Referral acknowledged",
   OVERRIDE_REQUESTED: "Override requested",
+  ALERT_APPROVED: "Alert approved",
+  ALERT_REJECTED: "Alert rejected",
 };
 
 export default async function AuditLogPage() {
@@ -22,7 +23,7 @@ export default async function AuditLogPage() {
       <div>
         <h1 className="text-[26px] font-semibold">Audit log</h1>
         <p className="mt-1.5 text-sm text-muted">
-          Read-only, newest first. Entries are never edited or deleted; in the database version this is enforced by the database itself.
+          Read-only, newest first. Entries are never edited or deleted: the database itself refuses any change.
         </p>
       </div>
 
@@ -44,7 +45,7 @@ export default async function AuditLogPage() {
                   <td className="whitespace-nowrap px-5 py-3 font-mono text-[13px] text-muted">{e.at}</td>
                   <td className="whitespace-nowrap px-3 py-3">{e.actor}</td>
                   <td className="whitespace-nowrap px-3 py-3">
-                    <span className="rounded bg-[#e3ecf2] px-2 py-0.5 text-xs text-navy-2">{ACTION_LABEL[e.action] ?? e.action}</span>
+                    <span className="rounded bg-[#e3ecf2] px-2 py-0.5 text-xs text-navy-2">{ACTION_LABEL[e.action as AuditAction] ?? e.action}</span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 font-mono text-[13px]">
                     {e.tenantId ? (
