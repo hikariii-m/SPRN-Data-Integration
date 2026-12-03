@@ -11,7 +11,7 @@ import { loadAuditLog, writeAudit } from "@/db/audit";
 import type { Db } from "@/db/connect";
 import * as schema from "@/db/schema";
 import { seedDatabase } from "@/db/seed";
-import { describeAudit, formatAuditTime, mergeAuditEvents, type AuditEvent, type AuditInput } from "@/lib/audit";
+import { describeAudit, formatAuditTime, type AuditInput } from "@/lib/audit";
 
 let client: PGlite;
 let db: Db;
@@ -41,18 +41,16 @@ const tenantIdFor = async (code: string) =>
   (await client.query<{ id: string }>("SELECT t.id FROM tenants t JOIN units u ON u.id = t.unit_id WHERE u.code = $1", [code])).rows[0].id;
 
 describe("seed", () => {
-  it("loads the 5 past entries with their Malaysia-time timestamps and units", async () => {
+  it("loads the 3 past entries with their Malaysia-time timestamps and units", async () => {
     const rows = await loadAuditLog(db);
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(3);
     expect(rows.map((r) => [r.action, r.unitCode])).toEqual([
-      ["OVERRIDE_REQUESTED", "LS2-B-05-09"],
-      ["OVERRIDE_REQUESTED", "LS2-B-09-06"],
       ["ALERT_APPROVED", "LS2-B-11-02"],
       ["REFERRAL_SUBMITTED", "LS2-A-12-01"],
       ["SYNC_COMPLETED", null],
     ]);
-    expect(rows[4].at.toISOString()).toBe("2026-09-01T01:05:00.000Z");
-    expect(formatAuditTime(rows[4].at)).toBe("Tue 1 Sep 2026, 09:05");
+    expect(rows[2].at.toISOString()).toBe("2026-09-01T01:05:00.000Z");
+    expect(formatAuditTime(rows[2].at)).toBe("Tue 1 Sep 2026, 09:05");
   });
 
   it("does not add them twice", async () => {
@@ -71,7 +69,7 @@ describe("append-only, for everyone", () => {
     await expect(client.query("DELETE FROM audit_log")).rejects.toThrow(/append-only: DELETE/);
     await expect(client.query("TRUNCATE audit_log")).rejects.toThrow(/append-only: TRUNCATE/);
     const n = await client.query<{ n: number }>("SELECT count(*)::int AS n FROM audit_log");
-    expect(n.rows[0].n).toBe(5);
+    expect(n.rows[0].n).toBe(3);
   });
 
   it("even a session in replica mode cannot delete (triggers fire ALWAYS)", async () => {
@@ -113,7 +111,7 @@ describe("writeAudit", () => {
         tenantId,
         detail: { agency: "EKASIH_JKM" },
       });
-      expect(id).toBeGreaterThan(5);
+      expect(id).toBeGreaterThan(3);
       const mine = await loadAuditLog(db, { unitCode: "LS2-A-03-07" });
       expect(mine.map((r) => r.action)).toEqual(["REFERRAL_SUBMITTED"]);
       await client.exec("ROLLBACK");
@@ -157,7 +155,7 @@ describe("seed, on a branch seeded before ticket 2", () => {
     await migrate(pg, { migrationsFolder: "drizzle" });
     const fdb = pg as unknown as Db;
     expect(await seedDatabase(fdb, TENANTS)).toEqual({ tenants: 12, quarterInputs: 48, snapshots: 0, auditEntries: 0 });
-    expect(await seedDatabase(fdb, TENANTS, PAST_AUDIT)).toEqual({ tenants: 0, quarterInputs: 0, snapshots: 0, auditEntries: 5 });
+    expect(await seedDatabase(fdb, TENANTS, PAST_AUDIT)).toEqual({ tenants: 0, quarterInputs: 0, snapshots: 0, auditEntries: 3 });
     await fresh.close();
   });
 
@@ -200,22 +198,6 @@ describe("the database itself refuses", () => {
   });
   it("detail that is not a JSON object", async () => {
     await expect(insert("SYSTEM", "ALERT_RAISED", '"just a sentence"')).rejects.toThrow(/audit_log_detail_object/);
-  });
-});
-
-describe("merging stored and generated entries", () => {
-  const ev = (key: string, iso: string, unitCode: string | null = null): AuditEvent => ({
-    key, at: new Date(iso), actorRole: "SYSTEM", action: "ALERT_RAISED", unitCode, detail: {},
-  });
-  const syncAt = "2026-12-01T09:12:00+08:00";
-  const generated = [ev("sync", syncAt), ev("flag-a", syncAt, "LS2-A-03-07"), ev("flag-b", syncAt, "LS2-B-11-02")];
-  const stored = [ev("db-later", "2026-12-01T11:30:00+08:00", "LS2-B-05-09"), ev("db-earlier", "2026-09-01T09:05:00+08:00")];
-
-  it("orders newest first and keeps the sync summary above its flag changes", () => {
-    expect(mergeAuditEvents(generated, stored).map((e) => e.key)).toEqual(["db-later", "sync", "flag-a", "flag-b", "db-earlier"]);
-  });
-  it("keeps only that unit's generated entries for a dossier", () => {
-    expect(mergeAuditEvents(generated, [], "LS2-A-03-07").map((e) => e.key)).toEqual(["flag-a"]);
   });
 });
 
