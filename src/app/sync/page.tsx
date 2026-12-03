@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FlagBadge } from "@/components/FlagBadge";
 import { CURRENT_QUARTER, LAST_SYNC_AT } from "@/data/seed";
 import { FLAGS, FLAG_ORDER } from "@/lib/flags";
+import { describeReasons } from "@/lib/reasons";
 import { countByFlag, getAlerts, getRecords, getTransitions } from "@/lib/records";
 
 export const metadata = { title: "Sync results · SPRN" };
@@ -82,18 +83,18 @@ export default async function SyncResultsPage({
             </thead>
             <tbody>
               {transitions.map(({ record, from, to }) => (
-                <tr key={record.seed.id} className="border-t border-line-soft align-top">
-                  <td className="px-5 py-3 font-mono text-[13px]">{record.seed.unit}</td>
-                  <td className="px-3 py-3">{record.seed.name}</td>
+                <tr key={record.tenant.id} className="border-t border-line-soft align-top">
+                  <td className="px-5 py-3 font-mono text-[13px]">{record.tenant.unit}</td>
+                  <td className="px-3 py-3">{record.tenant.name}</td>
                   <td className="whitespace-nowrap px-3 py-3">
                     <span className="inline-flex items-center gap-2">
                       <FlagBadge flag={from} /> <span aria-label="to">→</span> <FlagBadge flag={to} />
                     </span>
                   </td>
-                  <td className="px-3 py-3 text-muted">{record.current.reasons[0]}</td>
+                  <td className="px-3 py-3 text-muted">{describeReasons(record.current.reasons)[0]}</td>
                   <td className="px-5 py-3 text-right">
-                    <Link href={`/tenants/${record.seed.id}`} className="font-medium text-teal no-underline">
-                      Open dossier<span className="sr-only"> for {record.seed.name}</span>
+                    <Link href={`/tenants/${record.tenant.id}`} className="font-medium text-teal no-underline">
+                      Open dossier<span className="sr-only"> for {record.tenant.name}</span>
                     </Link>
                   </td>
                 </tr>

@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { FlagBadge } from "@/components/FlagBadge";
-import { FLAGS, formatRM } from "@/lib/flags";
+import { FLAGS, formatSen } from "@/lib/flags";
 import type { FlagStatus, ManagerAlert } from "@/types/sprn";
 
 export interface BoardAlert extends ManagerAlert {
   flag: FlagStatus;
   reasons: string[];
-  history: { quarter: string; pchi: number; flag: FlagStatus }[];
+  history: { quarter: string; pchiSen: number; flag: FlagStatus }[];
   quartersOverLimit: number;
   arrears: string;
 }
@@ -147,7 +147,7 @@ function ApprovalDetail({
       <div className="flex flex-col gap-4.5 px-6 py-4.5">
         <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3">
           {alert.history.map((h) => (
-            <Stat key={h.quarter} label={`PCHI ${h.quarter}`} value={formatRM(h.pchi)} />
+            <Stat key={h.quarter} label={`PCHI ${h.quarter}`} value={formatSen(h.pchiSen)} />
           ))}
           <Stat label="Quarters over limit" value={alert.quartersOverLimit ? `${alert.quartersOverLimit} in a row` : "0"} />
           <Stat label="Arrears" value={alert.arrears} />

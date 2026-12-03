@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { TenantRegister, type RegisterRow } from "@/components/TenantRegister";
-import { B40_LIMIT_IS_PLACEHOLDER, B40_PCHI_LIMIT_RM } from "@/config/thresholds";
+import { B40_LIMIT_IS_PLACEHOLDER, B40_PCHI_LIMIT_SEN } from "@/config/thresholds";
 import { CURRENT_QUARTER, LAST_SYNC_AT } from "@/data/seed";
-import { FLAGS, FLAG_ORDER, parseFlag } from "@/lib/flags";
+import { FLAGS, FLAG_ORDER, formatSen, parseFlag } from "@/lib/flags";
 import { countByFlag, getRecords } from "@/lib/records";
 
 export default async function DashboardPage({
@@ -17,18 +17,18 @@ export default async function DashboardPage({
   const before = countByFlag(records, "previous");
 
   const rows: RegisterRow[] = records.map((r) => {
-    const okuCount = r.seed.members.filter((m) => m.oku).length;
-    const notes = [okuCount ? `${okuCount} OKU` : null, r.seed.ekasih !== "NONE" ? "eKasih" : null].filter(Boolean);
+    const okuCount = r.tenant.members.filter((m) => m.oku).length;
+    const notes = [okuCount ? `${okuCount} OKU` : null, r.current.input.ekasih !== "NONE" ? "eKasih" : null].filter(Boolean);
     const prev = r.previous?.flag;
     return {
-      id: r.seed.id,
-      unit: r.seed.unit,
-      block: r.seed.block,
-      name: r.seed.name,
-      household: [String(r.seed.members.length), ...notes].join(" · "),
-      pchi: r.current.pchi,
+      id: r.tenant.id,
+      unit: r.tenant.unit,
+      block: r.tenant.block,
+      name: r.tenant.name,
+      household: [String(r.tenant.members.length), ...notes].join(" · "),
+      pchi: formatSen(r.current.pchiSen),
       arrears: r.current.input.arrearsMonths
-        ? `RM ${r.current.input.arrearsRM.toLocaleString("en-MY")} · ${r.current.input.arrearsMonths} mo`
+        ? `${formatSen(r.current.input.arrearsSen)} · ${r.current.input.arrearsMonths} mo`
         : null,
       flag: r.current.flag,
       change: prev && prev !== r.current.flag ? `${FLAGS[prev].label} → ${FLAGS[r.current.flag].label}` : "No change",
@@ -94,7 +94,7 @@ export default async function DashboardPage({
       <TenantRegister
         rows={rows}
         initialFlag={initialFlag ?? null}
-        limitLabel={`RM ${B40_PCHI_LIMIT_RM.toLocaleString("en-MY")}${B40_LIMIT_IS_PLACEHOLDER ? " (placeholder, not official)" : ""}`}
+        limitLabel={`${formatSen(B40_PCHI_LIMIT_SEN)}${B40_LIMIT_IS_PLACEHOLDER ? " (placeholder, not official)" : ""}`}
       />
     </main>
   );

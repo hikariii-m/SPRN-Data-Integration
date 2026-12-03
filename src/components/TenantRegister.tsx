@@ -12,7 +12,7 @@ export interface RegisterRow {
   block: "A" | "B";
   name: string;
   household: string;
-  pchi: number;
+  pchi: string; // formatted on the server, e.g. "RM 738.46"
   arrears: string | null;
   flag: FlagStatus;
   change: string;
@@ -107,7 +107,7 @@ export function TenantRegister({
                 <td className="px-5 py-3 font-mono text-[13px]">{r.unit}</td>
                 <td className="px-3 py-3">{r.name}</td>
                 <td className="px-3 py-3 text-muted">{r.household}</td>
-                <td className="px-3 py-3 text-right font-mono text-[13px]">{r.pchi.toLocaleString("en-MY")}</td>
+                <td className="px-3 py-3 text-right font-mono text-[13px]">{r.pchi}</td>
                 <td className={`px-3 py-3 text-right font-mono text-[13px] ${r.arrears ? "" : "text-faint"}`}>
                   {r.arrears ?? "—"}
                 </td>

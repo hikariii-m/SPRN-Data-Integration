@@ -1,33 +1,35 @@
 import "server-only";
 
-// Server-side assembly: reads units, tenants, household members (ticket 1) and
-// the audit log (ticket 2) from the database, runs the flag engine over them with the in-memory quarter
-// data, and derives alerts and the audit log. Pages call these functions; the
+// Server-side assembly: reads tenants, quarter inputs and stored flag snapshots
+// (tickets 1 and 3) and the audit log (ticket 2) from the database. A quarter
+// with inputs but no stored snapshot (Q4 until the sync, ticket 4) is computed
+// here by the engine. Alerts and override requests are still derived in memory.
+// Pages call these functions; the
 // browser only receives the results.
 
 import { cache } from "react";
-import { CURRENT_QUARTER, LAST_SYNC_AT, LAST_SYNC_AT_ISO, PENDING_OVERRIDES, TENANTS } from "@/data/seed";
+import { CURRENT_QUARTER, LAST_SYNC_AT, LAST_SYNC_AT_ISO, PENDING_OVERRIDES } from "@/data/seed";
 import { loadAuditLog } from "@/db/audit";
 import { getDb } from "@/db/client";
-import { loadTenantSeeds } from "@/db/tenants";
+import { loadTenantData } from "@/db/tenants";
 import { ACTOR_LABEL, describeAudit, formatAuditTime, mergeAuditEvents, type ActorRole, type AuditEvent } from "@/lib/audit";
-import { FLAGS, FLAG_ORDER } from "@/lib/flags";
-import { adjustedHouseholdSize, classifyHistory, vulnerabilityWeight } from "@/lib/statusEngine";
-import type { AuditEntry, FlagStatus, ManagerAlert, TenantRecord, TenantSeed } from "@/types/sprn";
-
-function buildRecord(seed: TenantSeed): TenantRecord {
-  const adjustedSize = adjustedHouseholdSize(seed.members);
-  const vuln = vulnerabilityWeight(seed.members, seed.ekasih);
-  const history = classifyHistory(seed.quarters, adjustedSize, vuln);
-  const current = history[history.length - 1];
-  const previous = history.length > 1 ? history[history.length - 2] : null;
-  return { seed, adjustedSize, vulnerabilityWeight: vuln, history, current, previous };
-}
+import { FLAGS, FLAG_ORDER, formatSen } from "@/lib/flags";
+import { buildHistory } from "@/lib/history";
+import type { AuditEntry, FlagStatus, ManagerAlert, TenantRecord } from "@/types/sprn";
 
 /** One database read per request, shared by the layout and the page. */
 export const getRecords = cache(async (): Promise<TenantRecord[]> => {
-  const seeds = await loadTenantSeeds(getDb(), TENANTS);
-  return seeds.map(buildRecord);
+  const data = await loadTenantData(getDb());
+  return data.map(({ profile, inputs, snapshots }) => {
+    const history = buildHistory(profile.members, inputs, snapshots);
+    if (history.length === 0) throw new Error(`No quarter data for unit ${profile.unit}`);
+    return {
+      tenant: profile,
+      history,
+      current: history[history.length - 1],
+      previous: history.length > 1 ? history[history.length - 2] : null,
+    };
+  });
 });
 
 /** Routes are keyed on the unit code, lower-cased (e.g. ls2-a-03-07). */
@@ -35,7 +37,7 @@ const UNIT_ID = /^ls2-[a-z]-\d{2}-\d{2}$/;
 
 export async function getRecord(id: string): Promise<TenantRecord | undefined> {
   if (!UNIT_ID.test(id)) return undefined;
-  return (await getRecords()).find((r) => r.seed.id === id);
+  return (await getRecords()).find((r) => r.tenant.id === id);
 }
 
 export function countByFlag(records: TenantRecord[], pick: "current" | "previous") {
@@ -63,19 +65,19 @@ function arrearsRisingTwice(r: TenantRecord): boolean {
 
 export async function getAlerts(): Promise<ManagerAlert[]> {
   const records = await getRecords();
-  const byId = new Map(records.map((r) => [r.seed.id, r]));
+  const byId = new Map(records.map((r) => [r.tenant.id, r]));
   const alerts: ManagerAlert[] = [];
   for (const r of records) {
     const prev = r.previous?.flag;
     const cur = r.current.flag;
     if (cur === "RED" && prev !== "RED") {
       alerts.push({
-        id: `red-${r.seed.id}`,
-        tenantId: r.seed.id,
+        id: `red-${r.tenant.id}`,
+        tenantId: r.tenant.id,
         kind: "RED_TRANSITION",
         priority: "HIGH",
         createdAt: LAST_SYNC_AT,
-        title: `${r.seed.name} · ${r.seed.unit}`,
+        title: `${r.tenant.name} · ${r.tenant.unit}`,
         summary: `Over the limit ${r.current.quartersOverLimit} quarters in a row with no arrears. Sign-off needed for the 60-day notice.`,
         ifApproved: [
           "A 60-day reassessment notice is prepared for the tenant.",
@@ -86,13 +88,13 @@ export async function getAlerts(): Promise<ManagerAlert[]> {
     }
     if (cur === "PURPLE" && (prev !== "PURPLE" || arrearsRisingTwice(r))) {
       alerts.push({
-        id: `arr-${r.seed.id}`,
-        tenantId: r.seed.id,
+        id: `arr-${r.tenant.id}`,
+        tenantId: r.tenant.id,
         kind: "ARREARS_ESCALATION",
         priority: "HIGH",
         createdAt: LAST_SYNC_AT,
-        title: `${r.seed.name} · ${r.seed.unit}`,
-        summary: `Purple: arrears now ${r.current.input.arrearsMonths} months (RM ${r.current.input.arrearsRM}) while PCHI is above the limit.`,
+        title: `${r.tenant.name} · ${r.tenant.unit}`,
+        summary: `Purple: arrears now ${r.current.input.arrearsMonths} months (${formatSen(r.current.input.arrearsSen)}) while PCHI is above the limit.`,
         ifApproved: [
           "The verified ability-to-pay dossier goes to JPN Finance / Legal.",
           "A formal debt recovery notice is prepared.",
@@ -109,7 +111,7 @@ export async function getAlerts(): Promise<ManagerAlert[]> {
       kind: "OVERRIDE_APPROVAL",
       priority: "MEDIUM",
       createdAt: o.createdAt,
-      title: `${r.seed.name} · ${r.seed.unit}`,
+      title: `${r.tenant.name} · ${r.tenant.unit}`,
       summary: `Officer proposes ${FLAGS[o.proposedFlag].label} over ${FLAGS[r.current.flag].label}.`,
       ifApproved: [
         `The displayed flag becomes ${FLAGS[o.proposedFlag].label}; the engine result stays on record.`,
@@ -127,7 +129,7 @@ async function generatedSyncEvents(): Promise<AuditEvent[]> {
   const at = new Date(LAST_SYNC_AT_ISO);
   const transitions = await getTransitions();
   const alerts = (await getAlerts()).filter((a) => a.kind !== "OVERRIDE_APPROVAL");
-  const byId = new Map((await getRecords()).map((r) => [r.seed.id, r.seed.unit]));
+  const byId = new Map((await getRecords()).map((r) => [r.tenant.id, r.tenant.unit]));
   return [
     {
       key: "gen-sync",
@@ -142,7 +144,7 @@ async function generatedSyncEvents(): Promise<AuditEvent[]> {
       at,
       actorRole: "SYSTEM" as const,
       action: "FLAG_CHANGED",
-      unitCode: t.record.seed.unit,
+      unitCode: t.record.tenant.unit,
       detail: { quarter: CURRENT_QUARTER, from: t.from, to: t.to },
     })),
     ...alerts.map((a) => ({
