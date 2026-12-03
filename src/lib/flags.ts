@@ -61,7 +61,8 @@ export function parseFlag(value: string | undefined): FlagStatus | undefined {
   return (FLAG_ORDER as string[]).includes(upper) ? (upper as FlagStatus) : undefined;
 }
 
-// Default referral agency per flag (architecture.md). Green has none.
+// The referral agency for each flag (BRIEF: Flag → agency). Green has none, and a
+// referral must go to the agency that matches the flag (ticket 5, decision A).
 export const DEFAULT_AGENCY: Record<FlagStatus, Agency | null> = {
   GREEN: null,
   YELLOW: "LHDN_PADU",
@@ -70,28 +71,46 @@ export const DEFAULT_AGENCY: Record<FlagStatus, Agency | null> = {
   RED: "PR1MA_KPKT_RTO",
 };
 
-export const AGENCIES: Record<Agency, { name: string; description: string; requests: string[] }> = {
+export const AGENCIES: Record<Agency, { name: string; description: string; requests: { code: string; label: string }[] }> = {
   EKASIH_JKM: {
     name: "eKasih (ICU JPM) / JKM",
     description: "Welfare aid, medical and OKU assistance",
-    requests: ["Welfare aid assessment", "OKU / medical assistance", "Rent restructuring plan (JPN internal)"],
+    requests: [
+      { code: "WELFARE_AID", label: "Welfare aid assessment" },
+      { code: "OKU_MEDICAL", label: "OKU / medical assistance" },
+      { code: "RENT_RESTRUCTURING", label: "Rent restructuring plan (JPN internal)" },
+    ],
   },
   LHDN_PADU: {
     name: "LHDN / PADU verification",
     description: "Request an updated income check",
-    requests: ["Updated income verification", "Household composition check"],
+    requests: [
+      { code: "INCOME_VERIFICATION", label: "Updated income verification" },
+      { code: "HOUSEHOLD_CHECK", label: "Household composition check" },
+    ],
   },
   JPN_FINANCE_LEGAL: {
     name: "JPN Finance / Legal",
     description: "Ability-to-pay dossier for arrears recovery",
-    requests: ["Formal debt recovery notice", "Administrative arrears recovery"],
+    requests: [
+      { code: "DEBT_RECOVERY_NOTICE", label: "Formal debt recovery notice" },
+      { code: "ARREARS_RECOVERY", label: "Administrative arrears recovery" },
+    ],
   },
   PR1MA_KPKT_RTO: {
     name: "PR1MA / KPKT Rent-to-Own",
     description: "Housing transition placement",
-    requests: ["Housing transition placement", "Rent-to-Own eligibility check"],
+    requests: [
+      { code: "TRANSITION_PLACEMENT", label: "Housing transition placement" },
+      { code: "RTO_ELIGIBILITY", label: "Rent-to-Own eligibility check" },
+    ],
   },
 };
+
+/** "WELFARE_AID" → "Welfare aid assessment" (English; BM in ticket 9). */
+export function requestLabel(agency: Agency, code: string): string {
+  return AGENCIES[agency].requests.find((r) => r.code === code)?.label ?? code;
+}
 
 /**
  * Integer sen → "RM 1,234" (whole ringgit) or "RM 1,234.56". Formatting only:
