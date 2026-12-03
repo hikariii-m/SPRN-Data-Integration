@@ -36,7 +36,8 @@ describe("the role cookie (decision B)", () => {
     await setRoleAction(fd("MANAGER"));
     await setRoleAction(fd("SUPERUSER"));
     expect(jar.set.map(([n, v]) => [n, v])).toEqual([[ROLE_COOKIE, "MANAGER"], [ROLE_COOKIE, "OFFICER"]]);
-    expect(jar.set[0][2]).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/" });
+    expect(jar.set[0][2]).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+    expect(jar.set[0][2].secure).toBe(process.env.NODE_ENV === "production"); // https-only on Vercel
   });
 });
 

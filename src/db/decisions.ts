@@ -10,6 +10,7 @@ import { writeAudit } from "@/db/audit";
 import type { Db } from "@/db/connect";
 import type { PreparedKind } from "@/lib/audit";
 import type { DecisionForm } from "@/lib/decisions";
+import { preparedFor } from "@/lib/prepared";
 import type { Role } from "@/lib/roles";
 import type { FlagStatus } from "@/types/sprn";
 import { flagSnapshots, managerAlerts, overrides, preparedActions } from "./schema";
@@ -22,18 +23,14 @@ export type DecideResult =
   | { status: "already_decided"; decision: "APPROVED" | "REJECTED"; decidedAt: Date | null }
   | { status: "override_outdated" };
 
-/** What approving an alert prepares (BRIEF; decision B for hardship). Overrides prepare nothing. */
-export function preparedFor(kind: AlertKind, resultFlag: FlagStatus | null): PreparedKind[] {
-  if (kind === "RED_TRANSITION") return ["REASSESSMENT_NOTICE", "TRANSITION_PLAN"];
-  if (kind === "ARREARS_ESCALATION") return [resultFlag === "PURPLE" ? "RECOVERY_CASE" : "RESTRUCTURING_PLAN"];
-  return [];
-}
+export { preparedFor };
+
 
 /**
  * `actor` is the role the server action checked. Only the Housing Manager may
  * decide; the database refuses any other decided_role as well.
  */
-export async function decideAlert(db: Db, form: DecisionForm, actor: Role = "MANAGER"): Promise<DecideResult> {
+export async function decideAlert(db: Db, form: DecisionForm, actor: Role): Promise<DecideResult> {
   return db.transaction(async (tx) => {
     const [alert] = await tx
       .select({

@@ -1,4 +1,4 @@
-import { preparedFor } from "@/db/decisions";
+import { preparedFor } from "@/lib/prepared";
 import { PREPARED_LABEL } from "@/lib/audit";
 import { FLAGS } from "@/lib/flags";
 import type { FlagStatus, ManagerAlert } from "@/types/sprn";

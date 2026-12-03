@@ -16,8 +16,9 @@ export default async function DashboardPage({
 }) {
   const { flag, sync } = await searchParams;
   const { latest, previousQuarter } = await getSyncInfo();
-  const notice = syncNotice(sync);
   const role = await getRole();
+  // A refusal notice is stale once the person has switched to a role that may sync.
+  const notice = sync === "wrong_role" && can(role, "sync") ? undefined : syncNotice(sync);
   const initialFlag = parseFlag(flag);
   const records = await getRecords();
   const now = countByFlag(records, "displayed"); // approved overrides applied (current_flags)

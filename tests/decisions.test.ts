@@ -42,8 +42,8 @@ afterAll(async () => {
 
 const q = async <T>(sql: string, params: unknown[] = []) => (await state.client!.query<T>(sql, params)).rows;
 const alertId = async (unit: string, kind: string) => (await loadOpenAlerts(state.db!)).find((a) => a.unitCode === unit && a.kind === kind)!.id;
-const approve = async (id: string, comment = "") => decideAlert(state.db!, { alertId: id, decision: "APPROVE", comment });
-const reject = async (id: string, comment: string) => decideAlert(state.db!, { alertId: id, decision: "REJECT", comment });
+const approve = async (id: string, comment = "") => decideAlert(state.db!, { alertId: id, decision: "APPROVE", comment }, "MANAGER");
+const reject = async (id: string, comment: string) => decideAlert(state.db!, { alertId: id, decision: "REJECT", comment }, "MANAGER");
 const requestOverride = (over: Record<string, string> = {}) =>
   submitOverride(state.db!, {
     unitId: "ls2-b-05-09",

@@ -230,6 +230,8 @@ describe("referrals are the Officer's (ticket 8)", () => {
       expect(r.fieldErrors?.form).toBe("Switch to the Officer to submit a referral. Nothing was saved.");
       expect(r.values?.notes).toBe("Income fell sharply this quarter.");
       expect((await q<{ n: number }>("SELECT count(*)::int AS n FROM referrals"))[0].n).toBe(0);
+      expect((await q<{ n: number }>("SELECT count(*)::int AS n FROM audit_log WHERE action = 'REFERRAL_SUBMITTED' AND entity_type IS NOT NULL"))[0].n).toBe(0);
+      expect(warn).toHaveBeenCalledWith("[referral] refused: acting as MANAGER");
     } finally {
       acting.role = "OFFICER";
       warn.mockRestore();

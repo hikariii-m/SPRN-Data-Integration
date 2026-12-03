@@ -229,6 +229,8 @@ describe("override requests are the Officer's (ticket 8)", () => {
       const r = await submitOverrideAction({ ok: false }, fd);
       expect(r.fieldErrors?.form).toBe("Switch to the Officer to request an override. Nothing was saved.");
       expect(await count("SELECT count(*)::int AS n FROM overrides")).toBe(0);
+      expect(await count("SELECT count(*)::int AS n FROM audit_log WHERE action = 'OVERRIDE_REQUESTED'")).toBe(0);
+      expect(warn).toHaveBeenCalledWith("[override] refused: acting as MANAGER");
     } finally {
       acting.role = "OFFICER";
       warn.mockRestore();
