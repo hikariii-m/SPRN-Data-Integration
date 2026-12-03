@@ -1,0 +1,1 @@
+ALTER TABLE "flag_snapshots" ADD CONSTRAINT "flag_snapshots_id_tenant_flag" UNIQUE("id","tenant_id","flag");
