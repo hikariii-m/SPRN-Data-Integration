@@ -1,9 +1,9 @@
 // Read-only views of sync runs and open Manager alerts, for the pages.
 
 import { and, asc, desc, eq, isNotNull, ne } from "drizzle-orm";
+import type { FlagStatus } from "@/types/sprn";
 import type { Db } from "./connect";
 import { managerAlerts, overrides, syncRuns, tenants, units } from "./schema";
-import type { FlagStatus } from "@/types/sprn";
 import { SCHEME } from "./sync";
 
 export interface SyncInfo {
@@ -53,7 +53,6 @@ const toStored = ({ engineFlag, proposedFlag, reason, ...rest }: AlertRow): Stor
   override: engineFlag && proposedFlag && reason ? { engineFlag, proposedFlag, reason } : null,
 });
 
-/** Sync alerts raised for one quarter, whatever their status (for the Sync results page). */
 /** Alerts the sync raised for one quarter (not override alerts), whatever their status. */
 export async function loadAlertsForQuarter(db: Db, quarter: string): Promise<StoredAlert[]> {
   const rows = await db

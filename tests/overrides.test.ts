@@ -186,3 +186,33 @@ describe("the database refuses", () => {
     await expect(state.client!.query("UPDATE manager_alerts SET status = 'APPROVED', decided_role = 'MANAGER', decided_at = now()")).rejects.toThrow(/permission denied/);
   });
 });
+
+describe("a pending override over time", () => {
+  it("survives a later sync, still for its own quarter, and is left out of that sync's alerts", async () => {
+    await submitOverride(state.db!, form());
+    // Owner loads 2027-Q1 agency data for every tenant (copy of Q4), as the mock agencies would.
+    await state.client!.exec("RESET ROLE");
+    await state.client!.exec(
+      "INSERT INTO quarter_inputs (tenant_id, quarter, income_sen, ekasih, arrears_sen, arrears_months) SELECT tenant_id, '2027-Q1', income_sen, ekasih, arrears_sen, arrears_months FROM quarter_inputs WHERE quarter = '2026-Q4'",
+    );
+    await state.client!.exec("SET ROLE sprn_app");
+    expect(await runSync(state.db!)).toMatchObject({ status: "synced", quarter: "2027-Q1" });
+    expect(await loadPendingOverride(state.db!, "LS2-B-05-09")).toMatchObject({ proposedFlag: "GREEN", quarter: "2026-Q4" });
+    const { getSyncAlerts } = await import("@/lib/records");
+    expect((await getSyncAlerts("2026-Q4")).some((a) => a.kind === "OVERRIDE_APPROVAL")).toBe(false);
+  });
+
+  it("is no longer pending once its alert is decided", async () => {
+    await submitOverride(state.db!, form());
+    await state.client!.exec("RESET ROLE"); // the Manager's decision path arrives in ticket 7
+    await state.client!.exec("UPDATE manager_alerts SET status = 'APPROVED', decided_role = 'MANAGER', decided_at = now() WHERE kind = 'OVERRIDE_APPROVAL'");
+    await state.client!.exec("SET ROLE sprn_app");
+    expect(await loadPendingOverride(state.db!, "LS2-B-05-09")).toBeNull();
+    // …and a new request may then be made.
+    expect(await submitOverride(state.db!, form({ proposedFlag: "AMBER" }))).toMatchObject({ status: "submitted" });
+  });
+
+  it("counts reason length in characters, as the database does", () => {
+    expect(overrideForm.safeParse({ ...form(), reason: "🙂".repeat(10) }).success).toBe(false); // 10 characters, 20 UTF-16 units
+  });
+});

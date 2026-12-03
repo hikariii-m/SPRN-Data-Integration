@@ -128,8 +128,6 @@ export const TENANTS: TenantSeed[] = [
   },
 ];
 
-/** Officer override requests waiting for the Housing Manager (seeded). */
-
 /**
  * Earlier audit entries, loaded into audit_log by the seed (ticket 2). Times are
  * Malaysia time. `detail` is codes and numbers only; the screen builds the text.

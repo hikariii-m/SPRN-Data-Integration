@@ -39,6 +39,7 @@ export async function submitOverrideAction(prev: OverrideFormState, data: FormDa
         revalidatePath("/", "layout"); // dossier, Manager centre and its badge, audit log
         return { ok: true, message: `Override to ${FLAGS[result.proposedFlag].label} sent to the Housing Manager for approval.` };
       case "already_pending":
+        revalidatePath(`/tenants/${parsed.data.unitId}`); // show the pending one instead of the button
         return { ok: false, fieldErrors: { form: "An override for this tenant is already waiting for the Housing Manager." }, ...keep };
       case "flag_changed":
         return { ok: false, fieldErrors: { form: "This tenant's flag has changed since you opened this form (a sync ran). Close it and open the dossier again." }, ...keep };

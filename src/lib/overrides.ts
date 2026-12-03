@@ -17,8 +17,9 @@ export const overrideForm = z
     reason: z
       .string()
       .trim()
-      .min(REASON_MIN, `Explain the reason in at least ${REASON_MIN} characters. The Manager and the audit log rely on it.`)
-      .max(REASON_MAX, `Keep the reason under ${REASON_MAX} characters.`)
+      // Counted in characters, as Postgres length() counts them (not UTF-16 units).
+      .refine((v) => [...v].length >= REASON_MIN, `Explain the reason in at least ${REASON_MIN} characters. The Manager and the audit log rely on it.`)
+      .refine((v) => [...v].length <= REASON_MAX, `Keep the reason under ${REASON_MAX} characters.`)
       .refine((v) => !IC_PATTERN.test(v), "Remove the IC number: no full IC number may be recorded."),
   })
   .refine((f) => f.proposedFlag !== f.flagShown, { path: ["proposedFlag"], message: "Choose a flag different from the engine's result." });
