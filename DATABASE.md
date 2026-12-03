@@ -154,6 +154,14 @@ Every change writes its `audit_log` row in the same transaction, so the log alwa
 ## Indexes
 `flag_snapshots (quarter, flag)` · `audit_log (tenant_id, at desc)` · `manager_alerts (status)` · `referrals (tenant_id)` · `quarter_inputs (quarter)`.
 
+## Roles in the app (ticket 8)
+A header switch sets the acting role (Officer or Housing Manager) in an httpOnly cookie; the default is Officer. Every
+server action checks it first: the Officer runs the sync, refers and requests overrides; only the Housing Manager decides
+alerts. This matches the database checks (`run_by_role`, `created_by_role`, `requested_by_role` = OFFICER;
+`decided_role` = MANAGER). A refused attempt saves nothing, is logged on the server, and writes no audit entry (nothing
+changed). **The switch is not security:** anyone can switch. Real sign-in comes before any real data
+(architecture.md §8.5).
+
 ## Seed and demo
 The seed loads 12 made-up tenants, their 2026-Q1 to Q4 agency inputs, **sync runs and snapshots for Q1 to Q3 only**, and
 5 earlier audit entries (Malaysia time). Each part is skipped if its table already has rows.

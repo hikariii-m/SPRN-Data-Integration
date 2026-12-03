@@ -15,6 +15,8 @@ import { referralForm, type ReferralForm } from "@/lib/referrals";
 
 const state: { db: Db | null; client: PGlite | null } = { db: null, client: null };
 vi.mock("@/db/client", () => ({ getDb: () => state.db }));
+const acting = vi.hoisted(() => ({ role: "OFFICER" as "OFFICER" | "MANAGER" }));
+vi.mock("@/lib/session", () => ({ getRole: async () => acting.role }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 beforeEach(async () => {
@@ -213,5 +215,24 @@ describe("the database refuses", () => {
     await submitReferral(state.db!, form());
     await expect(state.client!.query("UPDATE referrals SET notes = 'changed afterwards'")).rejects.toThrow(/permission denied/);
     await expect(state.client!.query("DELETE FROM referrals")).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("referrals are the Officer's (ticket 8)", () => {
+  it("refuses the Housing Manager with a message, keeps the typed note, saves nothing", async () => {
+    const { submitReferralAction } = await import("@/app/referrals/actions");
+    acting.role = "MANAGER";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries({ unitId: "ls2-a-03-07", submitKey: randomUUID(), flagShown: "AMBER", requests: "WELFARE_AID", notes: "Income fell sharply this quarter." })) fd.append(k, v);
+      const r = await submitReferralAction({ ok: false }, fd);
+      expect(r.fieldErrors?.form).toBe("Switch to the Officer to submit a referral. Nothing was saved.");
+      expect(r.values?.notes).toBe("Income fell sharply this quarter.");
+      expect((await q<{ n: number }>("SELECT count(*)::int AS n FROM referrals"))[0].n).toBe(0);
+    } finally {
+      acting.role = "OFFICER";
+      warn.mockRestore();
+    }
   });
 });

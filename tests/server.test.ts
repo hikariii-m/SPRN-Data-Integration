@@ -29,6 +29,8 @@ vi.mock("next/navigation", () => ({
   },
 }));
 const revalidated: string[] = [];
+const acting = vi.hoisted(() => ({ role: "OFFICER" as "OFFICER" | "MANAGER" }));
+vi.mock("@/lib/session", () => ({ getRole: async () => acting.role }));
 vi.mock("next/cache", () => ({ revalidatePath: (p: string) => revalidated.push(p) }));
 // React's request cache would keep the first test's records for the whole file.
 vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), cache: <T,>(fn: T) => fn }));
@@ -149,5 +151,21 @@ describe("isUniqueViolation", () => {
     expect(isUniqueViolation({ code: "23503", constraint: "sync_runs_scheme_quarter" }, "sync_runs_scheme_quarter")).toBe(false);
     expect(isUniqueViolation(new Error("boom"), "sync_runs_scheme_quarter")).toBe(false);
     expect(isUniqueViolation(undefined, "sync_runs_scheme_quarter")).toBe(false);
+  });
+});
+
+describe("the sync is the Officer's (ticket 8)", () => {
+  it("refuses the Housing Manager, saves nothing, and logs it", async () => {
+    acting.role = "MANAGER";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await action()).toBe("/?sync=wrong_role");
+      expect(warn).toHaveBeenCalledWith("[sync] refused: acting as MANAGER");
+      expect((await state.client!.query<{ n: number }>("SELECT count(*)::int AS n FROM sync_runs")).rows[0].n).toBe(3);
+      expect(syncNotice("wrong_role")?.text()).toMatch(/Switch to the Officer/);
+    } finally {
+      acting.role = "OFFICER";
+      warn.mockRestore();
+    }
   });
 });

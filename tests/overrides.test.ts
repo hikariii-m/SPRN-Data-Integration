@@ -16,6 +16,8 @@ import { overrideForm, type OverrideForm } from "@/lib/overrides";
 
 const state: { db: Db | null; client: PGlite | null } = { db: null, client: null };
 vi.mock("@/db/client", () => ({ getDb: () => state.db }));
+const acting = vi.hoisted(() => ({ role: "OFFICER" as "OFFICER" | "MANAGER" }));
+vi.mock("@/lib/session", () => ({ getRole: async () => acting.role }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), cache: <T,>(fn: T) => fn }));
 
@@ -213,5 +215,23 @@ describe("a pending override over time", () => {
 
   it("counts reason length in characters, as the database does", () => {
     expect(overrideForm.safeParse({ ...form(), reason: "🙂".repeat(10) }).success).toBe(false); // 10 characters, 20 UTF-16 units
+  });
+});
+
+describe("override requests are the Officer's (ticket 8)", () => {
+  it("refuses the Housing Manager and saves nothing", async () => {
+    const { submitOverrideAction } = await import("@/app/overrides/actions");
+    acting.role = "MANAGER";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries({ unitId: "ls2-b-05-09", submitKey: randomUUID(), flagShown: "YELLOW", proposedFlag: "GREEN", reason: form().reason })) fd.append(k, v);
+      const r = await submitOverrideAction({ ok: false }, fd);
+      expect(r.fieldErrors?.form).toBe("Switch to the Officer to request an override. Nothing was saved.");
+      expect(await count("SELECT count(*)::int AS n FROM overrides")).toBe(0);
+    } finally {
+      acting.role = "OFFICER";
+      warn.mockRestore();
+    }
   });
 });
