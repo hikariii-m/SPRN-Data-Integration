@@ -14,8 +14,8 @@ different model (Sonnet) → fix → owner merges.
 | 3 | quarter_inputs, flag_snapshots, view current_flags (and the sync_runs table); integer engine; engine and dossier read from the database | Done |
 | 4 | Sync button as one transaction; creates manager_alerts for sync alerts; writes snapshots, alerts and audit rows; pages show saved results only | Done |
 | 5 | Referrals: server-side validation, agency matches the flag, one per agency per result, unique submit_key, audit row, shown as "submitted" | Done |
-| 6 | Override requests: reason required, raises a Manager alert, one pending per tenant, decision lives on the alert | In review |
-| 7 | Manager decisions: conditional update, comment required to reject, prepared actions, role checked on the server; decide what approving a hardship (Amber) arrears escalation prepares; alert text from the snapshot of the alert's own quarter; should referrals follow the displayed (overridden) flag; refuse approving an override whose result is no longer the latest (rejecting still allowed) | |
+| 6 | Override requests: reason required, raises a Manager alert, one pending per tenant, decision lives on the alert | Done |
+| 7 | Manager decisions: conditional update, comment required to reject, prepared actions (hardship → rent restructuring plan), approved overrides change the displayed flag, referrals follow it, outdated overrides cannot be approved; decider recorded as Manager until ticket 8 | In review |
 | 8 | Role switch enforced on the server (toggle, no sign-in) | |
 | 9 | Bahasa Malaysia / English switch on every screen | |
 | 10 | Errors and logging pass (log error code, constraint and message only: drizzle errors carry SQL parameters); security checklist (book 4.4); smoke test (book 4.12) | |

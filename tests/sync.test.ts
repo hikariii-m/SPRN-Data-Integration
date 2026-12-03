@@ -150,10 +150,10 @@ describe("a sync run once written", () => {
 });
 
 describe("manager_alerts", () => {
-  it("cannot be changed or removed by the app role yet (decisions arrive in ticket 7)", async () => {
+  it("cannot be removed, or have anything but its decision changed, by the app role", async () => {
     const { db, client } = await fresh();
     await runSync(db);
-    await expect(client.query("UPDATE manager_alerts SET status = 'APPROVED'")).rejects.toThrow(/permission denied/);
+    await expect(client.query("UPDATE manager_alerts SET kind = 'RED_TRANSITION'")).rejects.toThrow(/permission denied/);
     await expect(client.query("DELETE FROM manager_alerts")).rejects.toThrow(/permission denied/);
   });
 

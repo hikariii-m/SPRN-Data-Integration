@@ -83,9 +83,18 @@ override per tenant, safe when two requests arrive at once ·
 ⛔ sync alerts unique (kind, tenant_id, quarter) where kind ≠ OVERRIDE_APPROVAL ·
 ⛔ at most one OPEN override alert per tenant. Priority is shown from the kind (Red, arrears = high), not stored
 
-**prepared_actions** (what an approval prepares; JPN issues it outside the system; never edited): `alert_id → manager_alerts, not null` ·
-`tenant_id` · `kind` REASSESSMENT_NOTICE / TRANSITION_PLAN / RECOVERY_CASE · ⛔ unique (alert_id, kind) ·
-⛔ a trigger refuses the insert unless the alert is APPROVED (brief: nothing prepared without approval)
+**prepared_actions** (what an approval prepares; JPN issues it outside the system; never edited; ticket 7):
+⛔ (`alert_id`, `tenant_id`) → manager_alerts · `kind` REASSESSMENT_NOTICE / TRANSITION_PLAN / RECOVERY_CASE / RESTRUCTURING_PLAN ·
+⛔ unique (alert_id, kind) · ⛔ a trigger (ENABLE ALWAYS) refuses the insert unless the alert is APPROVED (brief: nothing
+prepared without approval) **and** the kind fits it: Red transition → reassessment notice + transition plan; arrears
+escalation → recovery case if that quarter's result was Purple, otherwise a rent restructuring plan (hardship); overrides
+prepare nothing. App role: INSERT + SELECT.
+
+**Decisions on manager_alerts** (ticket 7): the app role may update only `status`, `decided_role`, `decided_at`, `comment`
+(column grant), with a conditional `WHERE status = 'OPEN'`. ⛔ A trigger (ENABLE ALWAYS) refuses any change once decided and
+any change to other columns, for every role, and refuses **approving** an override whose result is no longer the tenant's
+latest (rejecting is still allowed). ⛔ A comment, when given, is 10–1,000 characters with no IC; rejecting requires one.
+Until ticket 8 the decider is recorded as MANAGER. The decision, prepared actions and audit entry are one transaction.
 
 **audit_log**: `id bigint` generated always as identity (callers cannot choose it) · `at timestamptz default now()` ·
 `actor_role` OFFICER / MANAGER / SYSTEM (roles only, no names: there is no sign-in) ·
@@ -102,8 +111,11 @@ removing them takes a new migration. `at` comes only from the database clock: th
 
 **View `current_flags`**: each tenant's latest snapshot, replaced by the flag of an APPROVED override if one exists,
 with both shown. The dashboard filters on this view; the engine's result stays in `flag_snapshots`.
-Ticket 3 creates it with `engine_flag` = `display_flag` (latest snapshot only); ticket 7 replaces it to apply approved
-overrides. Since ticket 4 the pages show saved results only: Q4 appears when the Sync button stores it.
+`display_flag` = `effective_flag(snapshot)`: the proposed flag of an APPROVED override for that result (latest decision wins),
+otherwise the engine's. An override applies only to the result it was approved for, so the next sync re-checks it.
+The dashboard counts, filters and register, and the dossier, show `display_flag`, with the engine's result kept beside it.
+**Referrals follow `display_flag`** (the referral trigger uses `effective_flag`), so an override to Green leaves no route.
+The Sync results page compares the engine's results.
 
 ## Who can change what (enforced by database permissions)
 - **Migration role** (the Neon owner role) owns the tables, runs migrations and the seed. Only the owner uses it (house rule 8).
