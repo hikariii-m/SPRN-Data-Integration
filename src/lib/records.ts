@@ -1,36 +1,41 @@
 import "server-only";
 
-// Server-side assembly: reads tenants, quarter inputs and stored flag snapshots
-// (tickets 1 and 3) and the audit log (ticket 2) from the database. A quarter
-// with inputs but no stored snapshot (Q4 until the sync, ticket 4) is computed
-// here by the engine. Alerts and override requests are still derived in memory.
+// Server-side assembly: reads tenants, stored flag snapshots, sync runs, Manager
+// alerts and the audit log from the database. Pages show saved results only: a
+// quarter appears once the Sync button has stored it (ticket 4). Override
+// requests are still in memory until ticket 6.
 // Pages call these functions; the
 // browser only receives the results.
 
 import { cache } from "react";
-import { CURRENT_QUARTER, LAST_SYNC_AT, LAST_SYNC_AT_ISO, PENDING_OVERRIDES } from "@/data/seed";
-import { loadAuditLog } from "@/db/audit";
+import { PENDING_OVERRIDES } from "@/data/seed";
+import { loadAuditLog, type AuditRow } from "@/db/audit";
+import { loadAlertsForQuarter, loadOpenAlerts, loadSyncInfo, type StoredAlert } from "@/db/syncInfo";
 import { getDb } from "@/db/client";
 import { loadTenantData } from "@/db/tenants";
-import { ACTOR_LABEL, describeAudit, formatAuditTime, mergeAuditEvents, type ActorRole, type AuditEvent } from "@/lib/audit";
+import { ACTOR_LABEL, describeAudit, formatAuditTime, type ActorRole } from "@/lib/audit";
 import { FLAGS, FLAG_ORDER, formatSen } from "@/lib/flags";
 import { buildHistory } from "@/lib/history";
 import type { AuditEntry, FlagStatus, ManagerAlert, TenantRecord } from "@/types/sprn";
 
-/** One database read per request, shared by the layout and the page. */
+/** One database read per request, shared by the layout and the page. Saved results only (decision A, ticket 4). */
 export const getRecords = cache(async (): Promise<TenantRecord[]> => {
   const data = await loadTenantData(getDb());
-  return data.map(({ profile, inputs, snapshots }) => {
-    const history = buildHistory(profile.members, inputs, snapshots);
-    if (history.length === 0) throw new Error(`No quarter data for unit ${profile.unit}`);
-    return {
-      tenant: profile,
-      history,
-      current: history[history.length - 1],
-      previous: history.length > 1 ? history[history.length - 2] : null,
-    };
-  });
+  const records: TenantRecord[] = [];
+  for (const { profile, inputs, snapshots } of data) {
+    const stored = new Set(snapshots.map((s) => s.quarter));
+    const history = buildHistory(profile.members, inputs.filter((i) => stored.has(i.quarter)), snapshots);
+    if (history.length === 0) {
+      console.warn(`[records] unit ${profile.unit} has no synced quarter yet; not shown`);
+      continue;
+    }
+    records.push({ tenant: profile, history, current: history.at(-1)!, previous: history.length > 1 ? history.at(-2)! : null });
+  }
+  return records;
 });
+
+/** The latest finished sync and the one before it, for page headings. */
+export const getSyncInfo = cache(() => loadSyncInfo(getDb()));
 
 /** Routes are keyed on the unit code, lower-cased (e.g. ls2-a-03-07). */
 const UNIT_ID = /^ls2-[a-z]-\d{2}-\d{2}$/;
@@ -56,55 +61,67 @@ export async function getTransitions() {
     .map((r) => ({ record: r, from: r.previous!.flag, to: r.current.flag }));
 }
 
-function arrearsRisingTwice(r: TenantRecord): boolean {
-  const h = r.history;
-  if (h.length < 3) return false;
-  const [a, b, c] = h.slice(-3).map((s) => s.input.arrearsMonths);
-  return b > a && c > b;
+function syncAlert(row: StoredAlert, r: TenantRecord): ManagerAlert {
+  const base = {
+    id: row.id,
+    tenantId: r.tenant.id,
+    kind: row.kind,
+    quarter: row.quarter,
+    priority: "HIGH" as const,
+    createdAt: formatAuditTime(row.createdAt),
+    title: `${r.tenant.name} · ${r.tenant.unit}`,
+  };
+  if (row.kind === "RED_TRANSITION") {
+    return {
+      ...base,
+      summary: `Over the limit ${r.current.quartersOverLimit} quarters in a row with no arrears. Sign-off needed for the 60-day notice.`,
+      ifApproved: [
+        "A 60-day reassessment notice is prepared for the tenant.",
+        "A 6-month transition plan starts.",
+        "A referral to PR1MA / KPKT Rent-to-Own is opened.",
+      ],
+    };
+  }
+  const arrears = `${r.current.input.arrearsMonths} months (${formatSen(r.current.input.arrearsSen)})`;
+  if (r.current.flag === "PURPLE") {
+    return {
+      ...base,
+      summary: `Purple: arrears now ${arrears} while PCHI is above the limit.`,
+      ifApproved: ["The verified ability-to-pay dossier goes to JPN Finance / Legal.", "A formal debt recovery notice is prepared."],
+    };
+  }
+  return {
+    ...base,
+    summary: `Arrears rising two quarters running, now ${arrears}, while PCHI is at or below the limit: a hardship case.`,
+    ifApproved: [
+      "A recovery case is prepared for JPN Finance / Legal, marked as hardship.",
+      "The welfare route (eKasih / JKM) stays the first response.",
+    ],
+  };
+}
+
+/** The alerts a given sync raised, whatever has happened to them since. */
+export async function getSyncAlerts(quarter: string): Promise<ManagerAlert[]> {
+  const byId = new Map((await getRecords()).map((r) => [r.tenant.id, r]));
+  return (await loadAlertsForQuarter(getDb(), quarter)).flatMap((row) => {
+    const r = byId.get(row.unitCode.toLowerCase());
+    return r ? [syncAlert(row, r)] : [];
+  });
 }
 
 export async function getAlerts(): Promise<ManagerAlert[]> {
   const records = await getRecords();
   const byId = new Map(records.map((r) => [r.tenant.id, r]));
   const alerts: ManagerAlert[] = [];
-  for (const r of records) {
-    const prev = r.previous?.flag;
-    const cur = r.current.flag;
-    if (cur === "RED" && prev !== "RED") {
-      alerts.push({
-        id: `red-${r.tenant.id}`,
-        tenantId: r.tenant.id,
-        kind: "RED_TRANSITION",
-        priority: "HIGH",
-        createdAt: LAST_SYNC_AT,
-        title: `${r.tenant.name} · ${r.tenant.unit}`,
-        summary: `Over the limit ${r.current.quartersOverLimit} quarters in a row with no arrears. Sign-off needed for the 60-day notice.`,
-        ifApproved: [
-          "A 60-day reassessment notice is prepared for the tenant.",
-          "A 6-month transition plan starts.",
-          "A referral to PR1MA / KPKT Rent-to-Own is opened.",
-        ],
-      });
-    }
-    if (cur === "PURPLE" && (prev !== "PURPLE" || arrearsRisingTwice(r))) {
-      alerts.push({
-        id: `arr-${r.tenant.id}`,
-        tenantId: r.tenant.id,
-        kind: "ARREARS_ESCALATION",
-        priority: "HIGH",
-        createdAt: LAST_SYNC_AT,
-        title: `${r.tenant.name} · ${r.tenant.unit}`,
-        summary: `Purple: arrears now ${r.current.input.arrearsMonths} months (${formatSen(r.current.input.arrearsSen)}) while PCHI is above the limit.`,
-        ifApproved: [
-          "The verified ability-to-pay dossier goes to JPN Finance / Legal.",
-          "A formal debt recovery notice is prepared.",
-        ],
-      });
-    }
+  for (const row of await loadOpenAlerts(getDb())) {
+    const r = byId.get(row.unitCode.toLowerCase());
+    if (r) alerts.push(syncAlert(row, r));
   }
+  // Override requests stay in memory until ticket 6. One only makes sense once the
+  // engine's flag differs from the proposal, i.e. after the Q4 sync.
   for (const o of PENDING_OVERRIDES) {
     const r = byId.get(o.tenantId);
-    if (!r) continue;
+    if (!r || r.current.flag === o.proposedFlag) continue;
     alerts.push({
       id: o.id,
       tenantId: o.tenantId,
@@ -124,69 +141,22 @@ export async function getAlerts(): Promise<ManagerAlert[]> {
   return alerts;
 }
 
-/** The current-quarter sync entries, generated from the engine until ticket 4 writes them for real. */
-async function generatedSyncEvents(): Promise<AuditEvent[]> {
-  const at = new Date(LAST_SYNC_AT_ISO);
-  const transitions = await getTransitions();
-  const alerts = (await getAlerts()).filter((a) => a.kind !== "OVERRIDE_APPROVAL");
-  const byId = new Map((await getRecords()).map((r) => [r.tenant.id, r.tenant.unit]));
-  return [
-    {
-      key: "gen-sync",
-      at,
-      actorRole: "SYSTEM",
-      action: "SYNC_COMPLETED",
-      unitCode: null,
-      detail: { from: "2026-Q3", to: CURRENT_QUARTER, flagChanges: transitions.length, alertsRaised: alerts.length },
-    },
-    ...transitions.map((t, i) => ({
-      key: `gen-flag-${i}`,
-      at,
-      actorRole: "SYSTEM" as const,
-      action: "FLAG_CHANGED",
-      unitCode: t.record.tenant.unit,
-      detail: { quarter: CURRENT_QUARTER, from: t.from, to: t.to },
-    })),
-    ...alerts.map((a) => ({
-      key: `gen-alert-${a.id}`,
-      at,
-      actorRole: "SYSTEM" as const,
-      action: "ALERT_RAISED",
-      unitCode: byId.get(a.tenantId) ?? null,
-      detail: { kind: a.kind },
-    })),
-  ];
-}
-
-function toEntry(e: AuditEvent): AuditEntry {
+function toEntry(r: AuditRow): AuditEntry {
   return {
-    id: e.key,
-    at: formatAuditTime(e.at),
-    actor: ACTOR_LABEL[e.actorRole] ?? e.actorRole,
-    action: e.action,
-    tenantId: e.unitCode?.toLowerCase(),
-    detail: describeAudit(e.action, e.detail),
+    id: `db-${r.id}`,
+    at: formatAuditTime(r.at),
+    actor: ACTOR_LABEL[r.actorRole as ActorRole] ?? r.actorRole,
+    action: r.action,
+    tenantId: r.unitCode?.toLowerCase(),
+    detail: describeAudit(r.action, r.detail),
   };
 }
 
-/** Stored entries (database) and generated ones, merged newest first. */
-async function auditEvents(unitCode?: string): Promise<AuditEvent[]> {
-  const stored = (await loadAuditLog(getDb(), { unitCode })).map((r) => ({
-    key: `db-${r.id}`,
-    at: r.at,
-    actorRole: r.actorRole as ActorRole,
-    action: r.action,
-    unitCode: r.unitCode,
-    detail: r.detail,
-  }));
-  return mergeAuditEvents(await generatedSyncEvents(), stored, unitCode);
-}
-
 export async function getAuditLog(): Promise<AuditEntry[]> {
-  return (await auditEvents()).map(toEntry);
+  return (await loadAuditLog(getDb())).map(toEntry);
 }
 
 export async function getAuditForTenant(id: string): Promise<AuditEntry[]> {
   if (!UNIT_ID.test(id)) return [];
-  return (await auditEvents(id.toUpperCase())).map(toEntry);
+  return (await loadAuditLog(getDb(), { unitCode: id.toUpperCase() })).map(toEntry);
 }

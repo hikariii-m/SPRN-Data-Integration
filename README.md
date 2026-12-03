@@ -4,9 +4,9 @@ Tenancy monitoring and allocation integrity for JPN-managed PPR, piloted on a
 modeled dataset for PPR Lembah Subang 2. See `BRIEF.md` and `architecture.md`.
 
 > **Prototype status.** Every tenant, name, IC reference and figure is synthetic.
-> Tenants, quarter inputs, flag snapshots and the audit log are read from the
-> database. Until the Sync button (ticket 4), the latest quarter (Q4) is computed
-> on read and not saved; alerts and override requests are still in memory. Actions (referrals, overrides,
+> Everything shown is read from the database except override requests, which are
+> still in memory until ticket 6. The demo seed has Q1–Q3 synced; pressing **Run
+> Quarterly MyGDX Sync** computes and saves Q4 on the server, in one transaction. Actions (referrals, overrides,
 > approvals) update the screen but are not saved.
 > The B40 per-capita limit (`src/config/thresholds.ts`) is a **placeholder**, not
 > an official figure, and the household and vulnerability weights are proposals
@@ -51,6 +51,19 @@ Database scripts:
 | `npm run db:generate` | Generates a migration in `drizzle/` from `src/db/schema.ts` (never `drizzle-kit push`) |
 | `npm run db:migrate` | Applies migrations to `DATABASE_URL_UNPOOLED` |
 | `npm run db:seed` | Loads the 12 synthetic tenants; refuses production, needs `ALLOW_SEED=1` outside a Vercel preview |
+
+## Re-running the demo
+
+The sync saves Q4 for good, so a second press says "Nothing new to sync". To demo it again on a
+preview, put that preview's Neon branch back to its starting point and rebuild:
+
+1. In Vercel, open the project's **Storage** tab (https://vercel.com/kor20/data_integration) and open the Neon database.
+2. In Neon, go to **Branches**, click the preview's branch (e.g. `preview/ticket-4-sync`), and choose **Reset from parent**.
+   That empties it back to production's state (migrated, no data).
+3. In Vercel → **Deployments** (https://vercel.com/kor20/data_integration/deployments), open that preview's latest
+   deployment → **⋯ → Redeploy**. The build migrates and reseeds the branch (Q1–Q3 synced, Q4 waiting).
+
+Never reset or reseed production (`main`).
 
 ## Deploy
 

@@ -40,7 +40,9 @@ generated migrations (house rule 8). Status: v1.0, approved by the owner after a
 **sync_runs** (created in ticket 3, used by the Sync button in ticket 4): `scheme text default 'LS2'` · `quarter text` ⛔ format ·
 `run_by_role` ⛔ = OFFICER · `started_at`, `finished_at` ⛔ not before start ·
 ⛔ **unique (scheme, quarter)**: the same quarter cannot be synced twice (book 3.4) · unique (id, quarter), so snapshots can point at both.
-The app role has INSERT + SELECT only; ticket 4 decides whether `finished_at` is written at insert or needs a column-level UPDATE grant.
+The app role has INSERT + SELECT, plus UPDATE on `finished_at` only. ⛔ A trigger (ENABLE ALWAYS) lets `finished_at` be set
+**once** and refuses any change to the other columns, for every role. The sync writes the run first (claiming the quarter),
+then everything else, then `finished_at`, all in one transaction.
 
 **flag_snapshots** (the engine's result, never edited or recomputed): `tenant_id` · `quarter` ·
 ⛔ (`sync_run_id`, `quarter`) → sync_runs (id, quarter): a snapshot's quarter always matches its run ·
@@ -62,7 +64,11 @@ it would override, so a sync running at the same moment cannot make it stale) ·
 `reason` ⛔ ≥ 20 characters, no IC · `requested_by_role` ⛔ = OFFICER.
 The decision lives on its alert (one source of truth).
 
-**manager_alerts**: `tenant_id` · `quarter` · `kind` RED_TRANSITION / ARREARS_ESCALATION / OVERRIDE_APPROVAL ·
+**manager_alerts** (created in ticket 4 for the sync's two kinds; ticket 6 adds OVERRIDE_APPROVAL and `override_id`;
+ticket 7 grants UPDATE for decisions) · ⛔ (`tenant_id`, `quarter`) → flag_snapshots: an alert points at the stored result
+that raised it · when raised: RED_TRANSITION on turning Red; ARREARS_ESCALATION on turning Purple **or** arrears months
+rising in each of the last two quarters, whatever the flag (BRIEF) ·
+`tenant_id` · `quarter` · `kind` RED_TRANSITION / ARREARS_ESCALATION / OVERRIDE_APPROVAL ·
 `override_id → overrides, unique` ⛔ required exactly when kind is OVERRIDE_APPROVAL · `status` OPEN / APPROVED / REJECTED ·
 `decided_role` ⛔ = MANAGER when decided · `decided_at` · `comment` ⛔ required when REJECTED, no IC ·
 ⛔ sync alerts unique (kind, tenant_id, quarter) where kind ≠ OVERRIDE_APPROVAL ·
@@ -88,8 +94,7 @@ removing them takes a new migration. `at` comes only from the database clock: th
 **View `current_flags`**: each tenant's latest snapshot, replaced by the flag of an APPROVED override if one exists,
 with both shown. The dashboard filters on this view; the engine's result stays in `flag_snapshots`.
 Ticket 3 creates it with `engine_flag` = `display_flag` (latest snapshot only); ticket 7 replaces it to apply approved
-overrides. Until the Sync button stores Q4 (ticket 4), the pages compute the latest quarter on read from its stored inputs,
-without saving it, so the screens show Q4 as before.
+overrides. Since ticket 4 the pages show saved results only: Q4 appears when the Sync button stores it.
 
 ## Who can change what (enforced by database permissions)
 - **Migration role** (the Neon owner role) owns the tables, runs migrations and the seed. Only the owner uses it (house rule 8).
@@ -101,7 +106,8 @@ without saving it, so the screens show Q4 as before.
   - SELECT only on `units`, `tenants` (loaded by the seed; editing tenant data by hand is Out).
   - INSERT + SELECT only on `quarter_inputs`, `sync_runs`, `flag_snapshots`, `referrals`, `overrides`, `prepared_actions`, `audit_log`
     (granted per table as each ticket creates it; `audit_log` since ticket 2).
-  - UPDATE on `manager_alerts` (to decide).
+  - INSERT + SELECT on `manager_alerts` (ticket 4); UPDATE to decide arrives in ticket 7.
+  - UPDATE (`finished_at`) on `sync_runs`, once per run (trigger).
   - SELECT, INSERT, UPDATE and **DELETE** on `household_members` only: the sync replaces a household's member list by
     deleting and re-inserting it. This is the only DELETE the app role has.
   - It owns nothing, so it cannot alter a table or disable a trigger.
@@ -151,10 +157,11 @@ with `pg_dump` to a drive only you can reach. A restore loses audit rows written
 | 1 | units, tenants, household_members, the two database roles (+ seed) |
 | 2 | audit_log (+ trigger) |
 | 3 | quarter_inputs, flag_snapshots, view current_flags |
-| 4 | sync_runs (+ sync transaction) |
+| 3 | (also) sync_runs |
+| 4 | sync transaction, manager_alerts for sync alerts, `finished_at` rule on sync_runs |
 | 5 | referrals |
-| 6 | overrides |
-| 7 | manager_alerts, prepared_actions (+ trigger) |
+| 6 | overrides (+ OVERRIDE_APPROVAL alerts) |
+| 7 | manager_alert decisions, prepared_actions (+ trigger) |
 
 ## Settled points
 1. Household per quarter: counts are kept in each snapshot; the member list itself is current only. Enough for the pilot.

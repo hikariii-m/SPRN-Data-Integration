@@ -129,6 +129,7 @@ export interface ManagerAlert {
   id: string;
   tenantId: string;
   kind: AlertKind;
+  quarter?: string; // the synced quarter that raised it (sync alerts)
   priority: "HIGH" | "MEDIUM";
   createdAt: string;
   title: string;
