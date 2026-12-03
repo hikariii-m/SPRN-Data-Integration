@@ -41,8 +41,10 @@ export async function decideAlertAction(prev: DecisionFormState, data: FormData)
           ...keep,
         };
       case "override_outdated":
+        revalidatePath("/manager");
         return { ok: false, fieldErrors: { form: "A newer sync has replaced this result, so it can no longer be approved. Reject it, and ask the officer for a fresh request if needed." }, ...keep };
       case "not_found":
+        revalidatePath("/manager");
         return { ok: false, fieldErrors: { form: "This alert no longer exists. Reload the page." }, ...keep };
     }
   } catch (err) {

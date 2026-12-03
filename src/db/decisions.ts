@@ -31,10 +31,20 @@ export function preparedFor(kind: AlertKind, resultFlag: FlagStatus | null): Pre
 export async function decideAlert(db: Db, form: DecisionForm): Promise<DecideResult> {
   return db.transaction(async (tx) => {
     const [alert] = await tx
-      .select({ id: managerAlerts.id, kind: managerAlerts.kind, tenantId: managerAlerts.tenantId, quarter: managerAlerts.quarter, overrideId: managerAlerts.overrideId })
+      .select({
+        id: managerAlerts.id,
+        kind: managerAlerts.kind,
+        tenantId: managerAlerts.tenantId,
+        quarter: managerAlerts.quarter,
+        overrideId: managerAlerts.overrideId,
+        status: managerAlerts.status,
+        decidedAt: managerAlerts.decidedAt,
+      })
       .from(managerAlerts)
       .where(eq(managerAlerts.id, form.alertId));
     if (!alert) return { status: "not_found" };
+    // Already decided (e.g. a stale page): say so before any other check.
+    if (alert.status !== "OPEN") return { status: "already_decided", decision: alert.status, decidedAt: alert.decidedAt };
 
     const approve = form.decision === "APPROVE";
     if (approve && alert.kind === "OVERRIDE_APPROVAL") {

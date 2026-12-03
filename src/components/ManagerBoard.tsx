@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { decideAlertAction } from "@/app/manager/actions";
 import { FlagBadge } from "@/components/FlagBadge";
@@ -29,6 +29,8 @@ export function ManagerBoard({ open, decided }: { open: BoardAlert[]; decided: B
   const [role, setRole] = useState<"MANAGER" | "OFFICER">("MANAGER");
   const [tab, setTab] = useState<"OPEN" | "DECIDED">("OPEN");
   const [selectedId, setSelectedId] = useState<string | null>(open[0]?.id ?? null);
+  // A decided alert leaves the Open list at once, so its confirmation is kept here, not on its card.
+  const [confirmation, setConfirmation] = useState<string | null>(null);
 
   const list = tab === "OPEN" ? open : decided;
   const selected = list.find((a) => a.id === selectedId) ?? list[0] ?? null;
@@ -58,6 +60,12 @@ export function ManagerBoard({ open, decided }: { open: BoardAlert[]; decided: B
           </select>
         </label>
       </div>
+
+      {confirmation && (
+        <p role="status" className="rounded-xl border border-[#cde6e3] bg-teal-soft px-5 py-3.5 text-sm text-teal-dark">
+          {confirmation} It is now in the Decided tab and the audit log.
+        </p>
+      )}
 
       <div className="flex flex-wrap items-start gap-5">
         <section aria-label={tab === "OPEN" ? "Open alerts" : "Decided alerts"} className="flex min-w-0 flex-[1_1_380px] flex-col gap-2.5">
@@ -93,7 +101,7 @@ export function ManagerBoard({ open, decided }: { open: BoardAlert[]; decided: B
         </section>
 
         {selected && (
-          <ApprovalDetail key={selected.id} alert={selected} canDecide={role === "MANAGER"} />
+          <ApprovalDetail key={selected.id} alert={selected} canDecide={role === "MANAGER"} onDecided={(m) => setConfirmation(`${selected.title}: ${m}`)} />
         )}
       </div>
     </div>
@@ -120,8 +128,13 @@ function DecideButtons({ alert }: { alert: BoardAlert }) {
   );
 }
 
-function ApprovalDetail({ alert, canDecide }: { alert: BoardAlert; canDecide: boolean }) {
+function ApprovalDetail({ alert, canDecide, onDecided }: { alert: BoardAlert; canDecide: boolean; onDecided: (message: string) => void }) {
   const [state, formAction] = useActionState<DecisionFormState, FormData>(decideAlertAction, { ok: false });
+  useEffect(() => {
+    if (state.ok && state.message) onDecided(state.message);
+    // onDecided is recreated on each render; report each successful decision once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
   const decision = alert.decision;
   const err = state.fieldErrors ?? {};
 

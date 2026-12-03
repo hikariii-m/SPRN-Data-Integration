@@ -219,3 +219,48 @@ describe("preparedFor", () => {
     expect(preparedFor("OVERRIDE_APPROVAL", "YELLOW")).toEqual([]);
   });
 });
+
+describe("review follow-ups", () => {
+  it("a stale page approving an already-approved, now outdated override hears 'already decided'", async () => {
+    await requestOverride();
+    const id = await alertId("LS2-B-05-09", "OVERRIDE_APPROVAL");
+    await approve(id);
+    await state.client!.exec("RESET ROLE");
+    await state.client!.exec(
+      "INSERT INTO quarter_inputs (tenant_id, quarter, income_sen, ekasih, arrears_sen, arrears_months) SELECT tenant_id, '2027-Q1', income_sen, ekasih, arrears_sen, arrears_months FROM quarter_inputs WHERE quarter = '2026-Q4'",
+    );
+    await state.client!.exec("SET ROLE sprn_app");
+    await runSync(state.db!);
+    expect(await approve(id)).toMatchObject({ status: "already_decided", decision: "APPROVED" });
+  });
+
+  it("with two approved overrides on one result, the latest decision is displayed", async () => {
+    await requestOverride({ proposedFlag: "GREEN" });
+    await approve(await alertId("LS2-B-05-09", "OVERRIDE_APPROVAL"));
+    await new Promise((r) => setTimeout(r, 5)); // distinct decided_at
+    await requestOverride({ proposedFlag: "AMBER" });
+    await approve(await alertId("LS2-B-05-09", "OVERRIDE_APPROVAL"));
+    const [c] = await q<{ display_flag: string }>(
+      "SELECT c.display_flag FROM current_flags c JOIN tenants t ON t.id = c.tenant_id JOIN units u ON u.id = t.unit_id WHERE u.code = 'LS2-B-05-09'",
+    );
+    expect(c.display_flag).toBe("AMBER");
+  });
+
+  it("an update to an alert must be its decision (no comment on an open alert)", async () => {
+    const id = await alertId("LS2-A-08-14", "RED_TRANSITION");
+    await expect(state.client!.query("UPDATE manager_alerts SET comment = 'Note on an open alert.' WHERE id = $1", [id])).rejects.toThrow(/must decide it/);
+  });
+
+  it("decided alerts on the Manager centre describe their own quarter after a newer sync", async () => {
+    await approve(await alertId("LS2-B-11-02", "ARREARS_ESCALATION"));
+    await state.client!.exec("RESET ROLE");
+    await state.client!.exec(
+      "INSERT INTO quarter_inputs (tenant_id, quarter, income_sen, ekasih, arrears_sen, arrears_months) SELECT tenant_id, '2027-Q1', income_sen, ekasih, 0, 0 FROM quarter_inputs WHERE quarter = '2026-Q4'",
+    );
+    await state.client!.exec("SET ROLE sprn_app");
+    await runSync(state.db!); // arrears cleared in 2027-Q1
+    const { getDecidedAlerts } = await import("@/lib/records");
+    const [d] = await getDecidedAlerts();
+    expect(d.summary).toMatch(/arrears now 9 months/); // the 2026-Q4 figures, not 2027-Q1's zero
+  });
+});

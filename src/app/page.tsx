@@ -18,6 +18,8 @@ export default async function DashboardPage({
   const initialFlag = parseFlag(flag);
   const records = await getRecords();
   const now = countByFlag(records, "displayed"); // approved overrides applied (current_flags)
+  // The "since last quarter" change compares the engine's results only, so an approved override is not read as a change.
+  const engineNow = countByFlag(records, "current");
   const before = countByFlag(records, "previous");
 
   const rows: RegisterRow[] = records.map((r) => {
@@ -70,7 +72,7 @@ export default async function DashboardPage({
 
       <section aria-label="Flag summary" className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5">
         {FLAG_ORDER.map((f) => {
-          const delta = now[f] - before[f];
+          const delta = engineNow[f] - before[f];
           const active = initialFlag === f;
           return (
             <Link
