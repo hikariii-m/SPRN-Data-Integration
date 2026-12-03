@@ -2,9 +2,11 @@
 
 // The referral form's server action. Everything is checked again here (Zod),
 // the agency comes from the tenant's saved flag, and the referral and its audit
-// entry are saved together. Until ticket 8 the submitter is always the Officer.
+// entry are saved together. Only the Officer may submit (checked here, ticket 8).
 
 import { revalidatePath } from "next/cache";
+import { can, wrongRoleMessage } from "@/lib/roles";
+import { getRole } from "@/lib/session";
 import { getDb } from "@/db/client";
 import { describeError } from "@/db/connect";
 import { submitReferral } from "@/db/referrals";
@@ -21,6 +23,11 @@ export async function submitReferralAction(prev: ReferralFormState, data: FormDa
   };
   // Shown again on any refusal, so nothing the officer typed is lost.
   const keep = { values: { notes: raw.notes.slice(0, 2000), requests: raw.requests.slice(0, 10) }, attempt: (prev.attempt ?? 0) + 1 };
+  const role = await getRole();
+  if (!can(role, "refer")) {
+    console.warn(`[referral] refused: acting as ${role}`); // nothing changed, so no audit entry (ticket 8, D)
+    return { ok: false, fieldErrors: { form: wrongRoleMessage("refer") }, ...keep };
+  }
   const parsed = referralForm.safeParse(raw);
   if (!parsed.success) {
     const fieldErrors: ReferralFormState["fieldErrors"] = {};

@@ -2,9 +2,11 @@
 
 // The Manager centre's Approve / Reject. Checked again here (Zod); the decision,
 // any prepared actions and the audit entry are saved together, and only while
-// the alert is still open. Until ticket 8 the decider is always the Manager.
+// the alert is still open. Only the Housing Manager may decide (checked here, ticket 8).
 
 import { revalidatePath } from "next/cache";
+import { can, wrongRoleMessage } from "@/lib/roles";
+import { getRole } from "@/lib/session";
 import { getDb } from "@/db/client";
 import { describeError } from "@/db/connect";
 import { decideAlert } from "@/db/decisions";
@@ -15,6 +17,11 @@ export async function decideAlertAction(prev: DecisionFormState, data: FormData)
   const text = (k: string) => (typeof data.get(k) === "string" ? (data.get(k) as string) : "");
   const raw = { alertId: text("alertId"), decision: text("decision"), comment: text("comment") };
   const keep = { values: { comment: raw.comment.slice(0, 2000) }, attempt: (prev.attempt ?? 0) + 1 };
+  const role = await getRole();
+  if (!can(role, "decide")) {
+    console.warn(`[decision] refused: acting as ${role}`); // nothing changed, so no audit entry (ticket 8, D)
+    return { ok: false, fieldErrors: { form: wrongRoleMessage("decide") }, ...keep };
+  }
   const parsed = decisionForm.safeParse(raw);
   if (!parsed.success) {
     const fieldErrors: DecisionFormState["fieldErrors"] = {};
@@ -23,7 +30,7 @@ export async function decideAlertAction(prev: DecisionFormState, data: FormData)
   }
 
   try {
-    const result = await decideAlert(getDb(), parsed.data);
+    const result = await decideAlert(getDb(), parsed.data, role);
     switch (result.status) {
       case "decided": {
         revalidatePath("/", "layout"); // badge, Manager centre, dashboard flags, dossier, audit log

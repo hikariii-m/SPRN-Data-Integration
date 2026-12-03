@@ -3,13 +3,14 @@
 //      decisions at once cannot both win (DATABASE.md, two requests at once);
 //   2. on approval, the prepared actions that fit the alert;
 //   3. the audit entry.
-// Until ticket 8 the decider is always recorded as the Housing Manager.
+// The caller passes the role it checked; only the Housing Manager may decide.
 
 import { and, desc, eq, sql } from "drizzle-orm";
 import { writeAudit } from "@/db/audit";
 import type { Db } from "@/db/connect";
 import type { PreparedKind } from "@/lib/audit";
 import type { DecisionForm } from "@/lib/decisions";
+import type { Role } from "@/lib/roles";
 import type { FlagStatus } from "@/types/sprn";
 import { flagSnapshots, managerAlerts, overrides, preparedActions } from "./schema";
 
@@ -28,7 +29,11 @@ export function preparedFor(kind: AlertKind, resultFlag: FlagStatus | null): Pre
   return [];
 }
 
-export async function decideAlert(db: Db, form: DecisionForm): Promise<DecideResult> {
+/**
+ * `actor` is the role the server action checked. Only the Housing Manager may
+ * decide; the database refuses any other decided_role as well.
+ */
+export async function decideAlert(db: Db, form: DecisionForm, actor: Role = "MANAGER"): Promise<DecideResult> {
   return db.transaction(async (tx) => {
     const [alert] = await tx
       .select({
@@ -62,7 +67,7 @@ export async function decideAlert(db: Db, form: DecisionForm): Promise<DecideRes
     const decision = approve ? ("APPROVED" as const) : ("REJECTED" as const);
     const updated = await tx
       .update(managerAlerts)
-      .set({ status: decision, decidedRole: "MANAGER", decidedAt: sql`now()`, comment: form.comment || null })
+      .set({ status: decision, decidedRole: actor, decidedAt: sql`now()`, comment: form.comment || null })
       .where(and(eq(managerAlerts.id, alert.id), eq(managerAlerts.status, "OPEN")))
       .returning({ id: managerAlerts.id });
     if (updated.length === 0) {
@@ -83,8 +88,8 @@ export async function decideAlert(db: Db, form: DecisionForm): Promise<DecideRes
     await writeAudit(
       tx,
       approve
-        ? { action: "ALERT_APPROVED", actorRole: "MANAGER", tenantId: alert.tenantId, entityType: "manager_alerts", entityId: alert.id, detail: prepared.length ? { kind: alert.kind, prepared } : { kind: alert.kind } }
-        : { action: "ALERT_REJECTED", actorRole: "MANAGER", tenantId: alert.tenantId, entityType: "manager_alerts", entityId: alert.id, detail: { kind: alert.kind } },
+        ? { action: "ALERT_APPROVED", actorRole: actor, tenantId: alert.tenantId, entityType: "manager_alerts", entityId: alert.id, detail: prepared.length ? { kind: alert.kind, prepared } : { kind: alert.kind } }
+        : { action: "ALERT_REJECTED", actorRole: actor, tenantId: alert.tenantId, entityType: "manager_alerts", entityId: alert.id, detail: { kind: alert.kind } },
     );
     return { status: "decided", decision, kind: alert.kind, prepared };
   });
