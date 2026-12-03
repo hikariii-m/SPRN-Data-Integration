@@ -2,7 +2,7 @@
 // quarter that has agency inputs but no snapshot yet, computed on read. Until
 // the sync stores it (ticket 4), the current quarter is such a computed one.
 
-import { classifyQuarter, DEFAULT_CONFIG, type EngineConfig, type MemberLike } from "@/lib/statusEngine";
+import { classifyQuarter, DEFAULT_CONFIG, streakBefore, type EngineConfig, type MemberLike } from "@/lib/statusEngine";
 import type { QuarterInput, Snapshot, SnapshotValues } from "@/types/sprn";
 
 export function buildHistory(
@@ -22,7 +22,7 @@ export function buildHistory(
       continue;
     }
     const input = inputByQuarter.get(quarter)!;
-    out.push({ ...classifyQuarter(input, members, out.at(-1)?.quartersOverLimit ?? 0, cfg), stored: false });
+    out.push({ ...classifyQuarter(input, members, streakBefore(quarter, out.at(-1)), cfg), stored: false });
   }
   return out;
 }

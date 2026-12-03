@@ -126,6 +126,23 @@ export function classifyQuarter(
   return { ...result, quarter: input.quarter, input, household, limitSen: cfg.limitSen, configVersion: cfg.version };
 }
 
+/** "2026-Q4" → "2027-Q1". */
+export function nextQuarter(quarter: string): string {
+  const m = /^([0-9]{4})-Q([1-4])$/.exec(quarter);
+  if (!m) throw new Error(`Bad quarter ${quarter}`);
+  const [year, q] = [Number(m[1]), Number(m[2])];
+  return q === 4 ? `${year + 1}-Q1` : `${year}-Q${q + 1}`;
+}
+
+/**
+ * The streak to carry into `quarter`: the previous result's, but only if it is
+ * the quarter just before. A missing quarter breaks "in a row" (BRIEF: Red is
+ * over the limit for 2 quarters in a row).
+ */
+export function streakBefore(quarter: string, previous: { quarter: string; quartersOverLimit: number } | undefined): number {
+  return previous && nextQuarter(previous.quarter) === quarter ? previous.quartersOverLimit : 0;
+}
+
 /** Runs the engine over quarters in order (oldest first), carrying the streak. */
 export function classifyHistory(
   inputs: QuarterInput[],
@@ -134,7 +151,7 @@ export function classifyHistory(
 ): SnapshotValues[] {
   const out: SnapshotValues[] = [];
   for (const input of inputs) {
-    out.push(classifyQuarter(input, members, out.at(-1)?.quartersOverLimit ?? 0, cfg));
+    out.push(classifyQuarter(input, members, streakBefore(input.quarter, out.at(-1)), cfg));
   }
   return out;
 }
