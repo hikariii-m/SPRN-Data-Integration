@@ -52,16 +52,27 @@ Database scripts:
 | `npm run db:migrate` | Applies migrations to `DATABASE_URL_UNPOOLED` |
 | `npm run db:seed` | Loads the 12 synthetic tenants; refuses production, needs `ALLOW_SEED=1` outside a Vercel preview |
 
+## Neon branches (kept to two)
+
+Neon's free plan allows only a few branches, so the project uses exactly two:
+
+- `main`: **production**. Migrated only by the "Migrate production database" GitHub Action; never seeded.
+- `preview`: shared by **every** Vercel preview deployment. Its build migrates and seeds it
+  (`scripts/preview-db.ts`), and refuses if a preview ever points at production (`PRODUCTION_DB_HOST`). Previews read only
+  `PREVIEW_DATABASE_URL_UNPOOLED`: the integration's own `DATABASE_URL_UNPOOLED` covers Preview too and points at production.
+
+Automatic per-preview branches in the Neon–Vercel integration are switched off. Previews are used one at a time
+(one ticket per branch), so sharing `preview` is fine.
+
 ## Re-running the demo
 
-The sync saves Q4 for good, so a second press says "Nothing new to sync". To demo it again on a
-preview, put that preview's Neon branch back to its starting point and rebuild:
+The sync saves Q4 for good, so a second press says "Nothing new to sync". To demo it again, put the `preview`
+branch back to production's state and rebuild:
 
-1. In Vercel, open the project's **Storage** tab (https://vercel.com/kor20/data_integration) and open the Neon database.
-2. In Neon, go to **Branches**, click the preview's branch (e.g. `preview/ticket-4-sync`), and choose **Reset from parent**.
-   That empties it back to production's state (migrated, no data).
-3. In Vercel → **Deployments** (https://vercel.com/kor20/data_integration/deployments), open that preview's latest
-   deployment → **⋯ → Redeploy**. The build migrates and reseeds the branch (Q1–Q3 synced, Q4 waiting).
+1. Open the Neon database from the Vercel project's **Storage** tab (https://vercel.com/kor20/data_integration),
+   go to **Branches**, click `preview`, and choose **Reset from parent** (it becomes a migrated, empty copy of `main`).
+2. In Vercel → **Deployments** (https://vercel.com/kor20/data_integration/deployments), open the latest preview
+   deployment → **⋯ → Redeploy**. The build migrates and reseeds `preview` (Q1–Q3 synced, Q4 waiting).
 
 Never reset or reseed production (`main`).
 
