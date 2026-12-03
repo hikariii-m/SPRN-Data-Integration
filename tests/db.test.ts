@@ -65,7 +65,7 @@ describe("seed", () => {
   });
 
   it("does nothing the second time (preview rebuilds)", async () => {
-    expect(await seedDatabase(db, TENANTS)).toEqual({ inserted: 0 });
+    expect(await seedDatabase(db, TENANTS)).toEqual({ tenants: 0, auditEntries: 0 });
     const res = await client.query<{ n: number }>("SELECT count(*)::int AS n FROM tenants");
     expect(res.rows[0].n).toBe(12);
   });

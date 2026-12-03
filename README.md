@@ -4,8 +4,8 @@ Tenancy monitoring and allocation integrity for JPN-managed PPR, piloted on a
 modeled dataset for PPR Lembah Subang 2. See `BRIEF.md` and `architecture.md`.
 
 > **Prototype status.** Every tenant, name, IC reference and figure is synthetic.
-> Units, tenants and household members are read from the database (ticket 1);
-> quarter data is still in memory until ticket 3. Actions (referrals, overrides,
+> Units, tenants, household members (ticket 1) and the audit log (ticket 2) are
+> read from the database; quarter data is still in memory until ticket 3. Actions (referrals, overrides,
 > approvals) update the screen but are not saved.
 > The B40 per-capita limit (`src/config/thresholds.ts`) is a **placeholder**, not
 > an official figure, and the household and vulnerability weights are proposals

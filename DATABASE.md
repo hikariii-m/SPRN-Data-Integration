@@ -66,9 +66,15 @@ The decision lives on its alert (one source of truth).
 `tenant_id` · `kind` REASSESSMENT_NOTICE / TRANSITION_PLAN / RECOVERY_CASE · ⛔ unique (alert_id, kind) ·
 ⛔ a trigger refuses the insert unless the alert is APPROVED (brief: nothing prepared without approval)
 
-**audit_log**: `id bigint identity` · `at timestamptz default now()` · `actor_role` OFFICER / MANAGER / SYSTEM ·
-`action` · `tenant_id` (nullable) · `entity_type`, `entity_id` · `detail jsonb` (codes, not sentences; no IC) ·
-⛔ **append-only**: a trigger rejects UPDATE, DELETE and TRUNCATE
+**audit_log**: `id bigint` generated always as identity (callers cannot choose it) · `at timestamptz default now()` ·
+`actor_role` OFFICER / MANAGER / SYSTEM (roles only, no names: there is no sign-in) ·
+`action` ⛔ one of SYNC_COMPLETED / FLAG_CHANGED / ALERT_RAISED / REFERRAL_SUBMITTED / OVERRIDE_REQUESTED / ALERT_APPROVED /
+ALERT_REJECTED (a new action is a one-line migration) · `tenant_id → tenants` (nullable) ·
+`entity_type`, `entity_id uuid` ⛔ both set or both null (null where the entity's table does not exist yet) ·
+`detail jsonb` ⛔ a JSON object of codes and numbers, never sentences; its exact keys per action are checked with Zod before
+writing (`src/lib/audit.ts`), and ⛔ the IC pattern check runs on `detail::text` ·
+⛔ **append-only**: row triggers reject UPDATE and DELETE and a statement trigger rejects TRUNCATE, **for every role,
+the owner included**; removing them takes a new migration. Agency replies are never logged (Out in the brief).
 
 **View `current_flags`**: each tenant's latest snapshot, replaced by the flag of an APPROVED override if one exists,
 with both shown. The dashboard filters on this view; the engine's result stays in `flag_snapshots`.
@@ -81,7 +87,8 @@ with both shown. The dashboard filters on this view; the engine's result stays i
   and Neon's pooler is transaction-mode. A password-based app role that logs in by itself is deferred to "before real data"
   (architecture.md §8.5). Grants:
   - SELECT only on `units`, `tenants` (loaded by the seed; editing tenant data by hand is Out).
-  - INSERT + SELECT only on `quarter_inputs`, `sync_runs`, `flag_snapshots`, `referrals`, `overrides`, `prepared_actions`, `audit_log`.
+  - INSERT + SELECT only on `quarter_inputs`, `sync_runs`, `flag_snapshots`, `referrals`, `overrides`, `prepared_actions`, `audit_log`
+    (granted per table as each ticket creates it; `audit_log` since ticket 2).
   - UPDATE on `manager_alerts` (to decide).
   - SELECT, INSERT, UPDATE and **DELETE** on `household_members` only: the sync replaces a household's member list by
     deleting and re-inserting it. This is the only DELETE the app role has.
@@ -109,7 +116,8 @@ Every change writes its `audit_log` row in the same transaction, so the log alwa
 `flag_snapshots (quarter, flag)` · `audit_log (tenant_id, at desc)` · `manager_alerts (status)` · `referrals (tenant_id)` · `quarter_inputs (quarter)`.
 
 ## Seed and demo
-The seed loads 12 made-up tenants, their 2026-Q1 to Q4 agency inputs, and **sync runs and snapshots for Q1 to Q3 only**.
+The seed loads 12 made-up tenants, their 2026-Q1 to Q4 agency inputs, **sync runs and snapshots for Q1 to Q3 only**, and
+5 earlier audit entries (Malaysia time). Each part is skipped if its table already has rows.
 In the demo, Nurul presses Sync and the server computes Q4 live, so tenants visibly change flag.
 Running the demo again = reset the Neon branch and reseed; the seed refuses to run against production.
 The seed source (`src/data/seed.ts`) is written in whole ringgit and ages; the seed converts them to sen and
