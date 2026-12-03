@@ -6,7 +6,7 @@ import { B40_LIMIT_IS_PLACEHOLDER } from "@/config/thresholds";
 import { formatAuditTime } from "@/lib/audit";
 import { AGENCIES, DEFAULT_AGENCY, FLAGS, formatSen, formatTenths, requestLabel } from "@/lib/flags";
 import { describeReasons } from "@/lib/reasons";
-import { getAuditForTenant, getRecord, getReferrals } from "@/lib/records";
+import { getAuditForTenant, getPendingOverride, getRecord, getReferrals } from "@/lib/records";
 
 const ROLE_LABEL = { HEAD: "Head", SPOUSE: "Spouse", ADULT: "Adult", CHILD: "Child" } as const;
 const EKASIH_LABEL = { NONE: "Not registered", MISKIN: "Miskin", MISKIN_TEGAR: "Miskin tegar" } as const;
@@ -23,6 +23,7 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
   const incomeChange = seed.declaredIncomeSen === 0 ? 0 : Math.round(((current.input.incomeSen - seed.declaredIncomeSen) * 100) / seed.declaredIncomeSen);
   const audit = await getAuditForTenant(seed.id);
   const referrals = await getReferrals(seed.id);
+  const pendingOverride = await getPendingOverride(seed.id);
   // One referral per agency per flag result: already done for this result?
   const currentReferral = referrals.find((r) => r.quarter === current.quarter && r.agency === DEFAULT_AGENCY[current.flag]);
   const f = FLAGS[current.flag];
@@ -61,6 +62,7 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
           unit={seed.unit}
           flag={current.flag}
           referredOn={currentReferral ? formatAuditTime(currentReferral.createdAt) : undefined}
+          pendingOverride={pendingOverride ? { proposedFlag: pendingOverride.proposedFlag, since: formatAuditTime(pendingOverride.createdAt) } : undefined}
         />
       </section>
 
