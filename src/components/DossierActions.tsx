@@ -2,9 +2,11 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { submitOverrideAction } from "@/app/overrides/actions";
 import { submitReferralAction } from "@/app/referrals/actions";
 import { Modal } from "@/components/Modal";
 import { AGENCIES, DEFAULT_AGENCY, FLAGS, FLAG_ORDER } from "@/lib/flags";
+import type { OverrideFormState } from "@/lib/overrides";
 import type { ReferralFormState } from "@/lib/referrals";
 import type { FlagStatus } from "@/types/sprn";
 
@@ -15,14 +17,18 @@ interface Props {
   flag: FlagStatus;
   /** Set when this flag result was already referred (one per agency per result). */
   referredOn?: string;
+  /** Set while an override request waits for the Housing Manager (one at a time). */
+  pendingOverride?: { proposedFlag: FlagStatus; since: string };
 }
+
+type FormProps = Pick<Props, "unitId" | "tenantName" | "unit" | "flag">;
 
 const btnSecondary =
   "inline-flex h-11 items-center rounded-lg border border-[#c9d3dc] bg-white px-4 text-sm text-ink hover:border-muted";
 const btnPrimary =
   "inline-flex h-11 items-center rounded-lg bg-teal px-4 text-sm font-medium text-white hover:bg-teal-dark";
 
-export function DossierActions({ unitId, tenantName, unit, flag, referredOn }: Props) {
+export function DossierActions({ unitId, tenantName, unit, flag, referredOn, pendingOverride }: Props) {
   const [open, setOpen] = useState<"referral" | "override" | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const defaultAgency = DEFAULT_AGENCY[flag];
@@ -35,9 +41,11 @@ export function DossierActions({ unitId, tenantName, unit, flag, referredOn }: P
   return (
     <div className="flex flex-col items-end gap-2">
       <div className="flex flex-wrap gap-2.5">
-        <button type="button" className={btnSecondary} onClick={() => setOpen("override")}>
-          Request override
-        </button>
+        {!pendingOverride && (
+          <button type="button" className={btnSecondary} onClick={() => setOpen("override")}>
+            Request override
+          </button>
+        )}
         {defaultAgency && !referredOn && (
           <button type="button" className={btnPrimary} onClick={() => setOpen("referral")}>
             Refer to {AGENCIES[defaultAgency].name.split(" (")[0]}
@@ -48,6 +56,11 @@ export function DossierActions({ unitId, tenantName, unit, flag, referredOn }: P
         <p className="text-sm text-muted">Referred to {AGENCIES[defaultAgency].name} on {referredOn}.</p>
       )}
       {!defaultAgency && <p className="text-sm text-muted">No referral route for {FLAGS[flag].label}.</p>}
+      {pendingOverride && (
+        <p className="text-sm text-muted">
+          Override to {FLAGS[pendingOverride.proposedFlag].label} pending with the Housing Manager since {pendingOverride.since}.
+        </p>
+      )}
       {done && (
         <p role="status" className="text-sm text-teal-dark">
           {done}
@@ -60,14 +73,7 @@ export function DossierActions({ unitId, tenantName, unit, flag, referredOn }: P
         )}
       </Modal>
       <Modal open={open === "override"} onClose={() => setOpen(null)} labelledBy="ovr-title">
-        <OverrideForm
-          unitId={unitId}
-          tenantName={tenantName}
-          unit={unit}
-          flag={flag}
-          onCancel={() => setOpen(null)}
-          onSubmit={(to) => finish(`Override to ${FLAGS[to].label} noted (prototype: not saved until ticket 6).`)}
-        />
+        <OverrideForm unitId={unitId} tenantName={tenantName} unit={unit} flag={flag} onCancel={() => setOpen(null)} onDone={finish} />
       </Modal>
     </div>
   );
@@ -98,7 +104,7 @@ function SubmitReferral() {
 
 function ReferralForm({
   unitId, tenantName, unit, flag, onCancel, onDone,
-}: Omit<Props, "referredOn"> & { onCancel: () => void; onDone: (message: string) => void }) {
+}: FormProps & { onCancel: () => void; onDone: (message: string) => void }) {
   const agency = DEFAULT_AGENCY[flag]!; // the agency that matches the flag; the server derives it again
   // One key per opened form: a double click or retry sends the same key and is saved once.
   const [submitKey] = useState(() => crypto.randomUUID());
@@ -177,22 +183,35 @@ function ReferralForm({
   );
 }
 
-function OverrideForm({
-  tenantName, unit, flag, onCancel, onSubmit,
-}: Omit<Props, "referredOn"> & { onCancel: () => void; onSubmit: (to: FlagStatus) => void }) {
-  const options = FLAG_ORDER.filter((f) => f !== flag);
-  const [to, setTo] = useState<FlagStatus>(options[0]);
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
+function SubmitOverride() {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" disabled={pending} aria-busy={pending} className={`${btnPrimary} disabled:cursor-wait disabled:opacity-70`}>
+      {pending ? "Sending…" : "Send for approval"}
+    </button>
+  );
+}
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (reason.trim().length < 20) return setError("Explain the reason in at least 20 characters. The Manager and the audit log rely on it.");
-    onSubmit(to);
-  };
+function OverrideForm({
+  unitId, tenantName, unit, flag, onCancel, onDone,
+}: FormProps & { onCancel: () => void; onDone: (message: string) => void }) {
+  const options = FLAG_ORDER.filter((f) => f !== flag);
+  // One key per opened form: a double click or retry is saved once.
+  const [submitKey] = useState(() => crypto.randomUUID());
+  const [state, formAction] = useActionState<OverrideFormState, FormData>(submitOverrideAction, { ok: false });
+
+  useEffect(() => {
+    if (state.ok && state.message) onDone(state.message);
+  }, [state, onDone]);
+
+  const err = state.fieldErrors ?? {};
 
   return (
-    <form onSubmit={submit} noValidate>
+    // React resets a form after its action; the key remounts it with what was submitted as the defaults.
+    <form key={state.attempt ?? 0} action={formAction} noValidate>
+      <input type="hidden" name="unitId" value={unitId} />
+      <input type="hidden" name="submitKey" value={submitKey} />
+      <input type="hidden" name="flagShown" value={flag} />
       <DialogHeader
         id="ovr-title"
         title="Request override"
@@ -202,30 +221,39 @@ function OverrideForm({
       <div className="flex flex-col gap-5 px-6 py-5">
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           Proposed flag
-          <select value={to} onChange={(e) => setTo(e.target.value as FlagStatus)} className="h-11 rounded-lg border border-[#c9d3dc] bg-white px-3 text-sm font-normal">
+          <select
+            name="proposedFlag"
+            defaultValue={state.values?.proposedFlag || options[0]}
+            aria-invalid={Boolean(err.proposedFlag)}
+            className="h-11 rounded-lg border border-[#c9d3dc] bg-white px-3 text-sm font-normal"
+          >
             {options.map((f) => (
               <option key={f} value={f}>{FLAGS[f].label} · {FLAGS[f].category}</option>
             ))}
           </select>
+          {err.proposedFlag && <span role="alert" className="text-[13px] font-normal text-flag-red-fg">{err.proposedFlag}</span>}
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           Reason
           <textarea
+            name="reason"
             rows={4}
-            value={reason}
-            onChange={(e) => { setReason(e.target.value); setError(null); }}
+            defaultValue={state.values?.reason}
+            aria-invalid={Boolean(err.reason)}
+            aria-describedby={err.reason ? "ovr-reason-error" : undefined}
             placeholder="Evidence the engine did not see, e.g. documents the tenant provided"
             className="resize-y rounded-lg border border-[#c9d3dc] px-3 py-2.5 text-sm font-normal"
           />
+          {err.reason && <span id="ovr-reason-error" role="alert" className="text-[13px] font-normal text-flag-red-fg">{err.reason}</span>}
         </label>
         <div className="rounded-[10px] bg-canvas px-3.5 py-3 text-[13px] text-muted">
           The Housing Manager must approve this. Until then the engine result stays in force, and both are kept on record.
         </div>
-        {error && <p role="alert" className="text-[13px] text-flag-red-fg">{error}</p>}
+        {err.form && <p role="alert" className="text-[13px] text-flag-red-fg">{err.form}</p>}
       </div>
       <div className="flex justify-end gap-2.5 border-t border-line-soft px-6 py-4">
         <button type="button" className={btnSecondary} onClick={onCancel}>Cancel</button>
-        <button type="submit" className={btnPrimary}>Send for approval</button>
+        <SubmitOverride />
       </div>
     </form>
   );

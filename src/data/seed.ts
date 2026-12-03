@@ -6,10 +6,10 @@
 // readability. `npm run db:seed` (src/db/seed.ts) converts it to sen and birth
 // years and loads units, tenants, household members, quarter inputs, Q1–Q3 sync
 // runs and snapshots, and the earlier audit entries. The app reads only the
-// database. Override requests below are still used in memory until ticket 6.
+// database. No override requests are seeded (ticket 6, decision A).
 
 import type { AuditInput } from "@/lib/audit";
-import type { FlagStatus, HouseholdMember, TenantSeed } from "@/types/sprn";
+import type { HouseholdMember, TenantSeed } from "@/types/sprn";
 
 export const PILOT_SITE = "PPR Lembah Subang 2";
 export const QUARTERS = ["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"] as const;
@@ -128,25 +128,11 @@ export const TENANTS: TenantSeed[] = [
   },
 ];
 
-/** Officer override requests waiting for the Housing Manager (seeded). */
-export const PENDING_OVERRIDES: {
-  id: string; tenantId: string; proposedFlag: FlagStatus; reason: string; createdAt: string;
-}[] = [
-  {
-    id: "ovr-0509", tenantId: "ls2-b-05-09", proposedFlag: "GREEN", createdAt: "1 Dec 2026, 11:30",
-    reason: "Gig income has been stable for 12 months per EPF statements the tenant provided; the Q4 rise is seasonal.",
-  },
-  {
-    id: "ovr-0906", tenantId: "ls2-b-09-06", proposedFlag: "GREEN", createdAt: "1 Dec 2026, 10:05",
-    reason: "Q4 income includes a one-off contract bonus. Payslips show base pay unchanged; re-check next quarter.",
-  },
-];
-
 /**
  * Earlier audit entries, loaded into audit_log by the seed (ticket 2). Times are
  * Malaysia time. `detail` is codes and numbers only; the screen builds the text.
- * The two override requests are not seeded as audit entries: they only make
- * sense after the live Q4 sync, and ticket 6 writes real ones.
+ * No override requests are seeded: in the demo the officer requests one live
+ * after the Q4 sync (ticket 6), and the Manager decides it (ticket 7).
  */
 export type SeedAuditEntry = AuditInput extends infer T
   ? T extends AuditInput

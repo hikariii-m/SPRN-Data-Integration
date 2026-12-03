@@ -182,14 +182,55 @@ export const flagSnapshots = pgTable(
     unique("flag_snapshots_tenant_quarter").on(t.tenantId, t.quarter),
     // Lets a referral's (flag_snapshot_id, tenant_id) point here, so it acts on that tenant's own result.
     unique("flag_snapshots_id_tenant").on(t.id, t.tenantId),
+    // Lets an override's (flag_snapshot_id, tenant_id, engine_flag) point here, so engine_flag is the real result.
+    unique("flag_snapshots_id_tenant_flag").on(t.id, t.tenantId, t.flag),
     index("flag_snapshots_quarter_flag").on(t.quarter, t.flag),
   ],
 );
 
-// Ticket 4: alerts the sync raises for the Housing Manager. Ticket 6 adds
-// override alerts (OVERRIDE_APPROVAL with override_id), ticket 7 the decisions.
+// Ticket 6: override requests. The engine's result is never changed: an
+// override records the officer's proposal beside it. The request is never
+// edited; its decision lives on its OVERRIDE_APPROVAL alert (one source of
+// truth, DATABASE.md), and only an approved one changes the displayed flag
+// (ticket 7, via current_flags). Pending = its alert is OPEN.
+
+export const overrides = pgTable(
+  "overrides",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id").notNull(),
+    flagSnapshotId: uuid("flag_snapshot_id").notNull(),
+    engineFlag: text("engine_flag", { enum: FLAGS_LIST }).notNull(),
+    proposedFlag: text("proposed_flag", { enum: FLAGS_LIST }).notNull(),
+    reason: text("reason").notNull(),
+    requestedByRole: text("requested_by_role").notNull(),
+    submitKey: uuid("submit_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // engine_flag is the tenant's own stored result, not something the request claims.
+    foreignKey({
+      name: "overrides_snapshot_fk",
+      columns: [t.flagSnapshotId, t.tenantId, t.engineFlag],
+      foreignColumns: [flagSnapshots.id, flagSnapshots.tenantId, flagSnapshots.flag],
+    }),
+    check("overrides_flags", sql`${t.engineFlag} IN ('GREEN', 'YELLOW', 'AMBER', 'PURPLE', 'RED') AND ${t.proposedFlag} IN ('GREEN', 'YELLOW', 'AMBER', 'PURPLE', 'RED')`),
+    check("overrides_proposed_differs", sql`${t.proposedFlag} <> ${t.engineFlag}`),
+    check("overrides_reason_length", sql`length(trim(${t.reason})) BETWEEN 20 AND 1000`),
+    check("overrides_reason_no_ic", sql`${t.reason} !~ '[0-9]{6}-?[0-9]{2}-?[0-9]{4}'`),
+    check("overrides_requested_by_officer", sql`${t.requestedByRole} = 'OFFICER'`),
+    unique("overrides_submit_key").on(t.submitKey),
+    // Lets an alert's (override_id, tenant_id) point here.
+    unique("overrides_id_tenant").on(t.id, t.tenantId),
+  ],
+);
+
+// Ticket 4: alerts for the Housing Manager. The sync raises RED_TRANSITION and
+// ARREARS_ESCALATION; an override request raises OVERRIDE_APPROVAL (ticket 6),
+// which points at its override. Decisions arrive in ticket 7.
 
 export const SYNC_ALERT_KINDS = ["RED_TRANSITION", "ARREARS_ESCALATION"] as const;
+export const ALERT_KINDS = [...SYNC_ALERT_KINDS, "OVERRIDE_APPROVAL"] as const;
 export const ALERT_STATUSES = ["OPEN", "APPROVED", "REJECTED"] as const;
 
 export const managerAlerts = pgTable(
@@ -198,7 +239,8 @@ export const managerAlerts = pgTable(
     id: id(),
     tenantId: uuid("tenant_id").notNull(),
     quarter: text("quarter").notNull(),
-    kind: text("kind").notNull(),
+    kind: text("kind", { enum: ALERT_KINDS }).notNull(),
+    overrideId: uuid("override_id"),
     status: text("status", { enum: ALERT_STATUSES }).notNull().default("OPEN"),
     decidedRole: text("decided_role"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
@@ -208,7 +250,14 @@ export const managerAlerts = pgTable(
   (t) => [
     // An alert points at the stored snapshot that raised it.
     foreignKey({ name: "manager_alerts_snapshot_fk", columns: [t.tenantId, t.quarter], foreignColumns: [flagSnapshots.tenantId, flagSnapshots.quarter] }),
-    check("manager_alerts_kind", sql`${t.kind} IN ('RED_TRANSITION', 'ARREARS_ESCALATION')`),
+    // An override alert points at the same tenant's override; no other alert does.
+    foreignKey({ name: "manager_alerts_override_fk", columns: [t.overrideId, t.tenantId], foreignColumns: [overrides.id, overrides.tenantId] }),
+    check("manager_alerts_kind", sql`${t.kind} IN ('RED_TRANSITION', 'ARREARS_ESCALATION', 'OVERRIDE_APPROVAL')`),
+    check("manager_alerts_override_link", sql`(${t.kind} = 'OVERRIDE_APPROVAL') = (${t.overrideId} IS NOT NULL)`),
+    // One alert per override.
+    unique("manager_alerts_override_unique").on(t.overrideId),
+    // At most one pending override per tenant: one OPEN override alert per tenant.
+    uniqueIndex("manager_alerts_one_open_override").on(t.tenantId).where(sql`${t.kind} = 'OVERRIDE_APPROVAL' AND ${t.status} = 'OPEN'`),
     check("manager_alerts_status", sql`${t.status} IN ('OPEN', 'APPROVED', 'REJECTED')`),
     // Decided means a Manager decided it, with a time; open means neither.
     check(

@@ -16,8 +16,9 @@ export const referralForm = z.object({
   notes: z
     .string()
     .trim()
-    .min(NOTES_MIN, `Add a short note for the agency (at least ${NOTES_MIN} characters).`)
-    .max(NOTES_MAX, `Keep the note under ${NOTES_MAX} characters.`)
+    // Counted in characters, as Postgres length() counts them (not UTF-16 units).
+    .refine((v) => [...v].length >= NOTES_MIN, `Add a short note for the agency (at least ${NOTES_MIN} characters).`)
+    .refine((v) => [...v].length <= NOTES_MAX, `Keep the note under ${NOTES_MAX} characters.`)
     .refine((v) => !IC_PATTERN.test(v), "Remove the IC number: no full IC number may be sent to an agency."),
 });
 

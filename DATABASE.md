@@ -63,16 +63,21 @@ Submit is saved once (the server returns the saved one) · ⛔ unique (`flag_sna
 flag result; a later sync allows a new one. The server takes the agency from the tenant's latest saved flag, never from the
 browser. Shown as "submitted" (no status column: replies are Out). App role: INSERT + SELECT.
 
-**overrides** (the request only, never edited): `tenant_id` · `flag_snapshot_id → flag_snapshots` (the engine result
-it would override, so a sync running at the same moment cannot make it stale) · `proposed_flag` ·
-`reason` ⛔ ≥ 20 characters, no IC · `requested_by_role` ⛔ = OFFICER.
-The decision lives on its alert (one source of truth).
+**overrides** (the request only, never edited; ticket 6): `tenant_id` · ⛔ (`flag_snapshot_id`, `tenant_id`, `engine_flag`)
+→ flag_snapshots (id, tenant_id, flag): the tenant's own engine result it would override, and `engine_flag` is that result's
+real flag (so a sync running at the same moment cannot make it stale) · `proposed_flag` ⛔ ≠ `engine_flag` ·
+`reason` ⛔ 20–1,000 characters, no IC · `requested_by_role` ⛔ = OFFICER · `submit_key uuid` ⛔ unique (double click saved once).
+The decision lives on its OVERRIDE_APPROVAL alert (one source of truth): pending = that alert is OPEN.
+The request, its alert and the audit entry are saved in one transaction. App role: INSERT + SELECT.
 
 **manager_alerts** (created in ticket 4 for the sync's two kinds; ticket 6 adds OVERRIDE_APPROVAL and `override_id`;
 ticket 7 grants UPDATE for decisions) · ⛔ (`tenant_id`, `quarter`) → flag_snapshots: an alert points at the stored result
 that raised it · when raised: RED_TRANSITION on turning Red; ARREARS_ESCALATION on turning Purple **or** arrears months
 rising in each of the last two quarters, whatever the flag (BRIEF) ·
 `tenant_id` · `quarter` · `kind` RED_TRANSITION / ARREARS_ESCALATION / OVERRIDE_APPROVAL ·
+`override_id` ⛔ set exactly when kind = OVERRIDE_APPROVAL, ⛔ (`override_id`, `tenant_id`) → overrides (same tenant),
+⛔ unique (one alert per override) · ⛔ **one OPEN override alert per tenant** (partial unique index): at most one pending
+override per tenant, safe when two requests arrive at once ·
 `override_id → overrides, unique` ⛔ required exactly when kind is OVERRIDE_APPROVAL · `status` OPEN / APPROVED / REJECTED ·
 `decided_role` ⛔ = MANAGER when decided · `decided_at` · `comment` ⛔ required when REJECTED, no IC ·
 ⛔ sync alerts unique (kind, tenant_id, quarter) where kind ≠ OVERRIDE_APPROVAL ·

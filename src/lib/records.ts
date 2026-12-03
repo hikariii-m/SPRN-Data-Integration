@@ -8,8 +8,8 @@ import "server-only";
 // browser only receives the results.
 
 import { cache } from "react";
-import { PENDING_OVERRIDES } from "@/data/seed";
 import { loadAuditLog, type AuditRow } from "@/db/audit";
+import { loadPendingOverride, type PendingOverride } from "@/db/overrides";
 import { loadReferrals, type StoredReferral } from "@/db/referrals";
 import { loadAlertsForQuarter, loadOpenAlerts, loadSyncInfo, type StoredAlert } from "@/db/syncInfo";
 import { getDb } from "@/db/client";
@@ -62,7 +62,7 @@ export async function getTransitions() {
     .map((r) => ({ record: r, from: r.previous!.flag, to: r.current.flag }));
 }
 
-function syncAlert(row: StoredAlert, r: TenantRecord): ManagerAlert {
+function toAlert(row: StoredAlert, r: TenantRecord): ManagerAlert {
   const base = {
     id: row.id,
     tenantId: r.tenant.id,
@@ -72,6 +72,20 @@ function syncAlert(row: StoredAlert, r: TenantRecord): ManagerAlert {
     createdAt: formatAuditTime(row.createdAt),
     title: `${r.tenant.name} · ${r.tenant.unit}`,
   };
+  if (row.kind === "OVERRIDE_APPROVAL" && row.override) {
+    const { engineFlag, proposedFlag, reason } = row.override;
+    return {
+      ...base,
+      priority: "MEDIUM",
+      summary: `Officer proposes ${FLAGS[proposedFlag].label} over the engine's ${FLAGS[engineFlag].label} (${row.quarter} result).`,
+      ifApproved: [
+        `The displayed flag becomes ${FLAGS[proposedFlag].label}; the engine result stays on record.`,
+        "The override is re-checked at the next quarterly sync.",
+      ],
+      proposedFlag,
+      officerReason: reason,
+    };
+  }
   if (row.kind === "RED_TRANSITION") {
     return {
       ...base,
@@ -106,7 +120,7 @@ export async function getSyncAlerts(quarter: string): Promise<ManagerAlert[]> {
   const byId = new Map((await getRecords()).map((r) => [r.tenant.id, r]));
   return (await loadAlertsForQuarter(getDb(), quarter)).flatMap((row) => {
     const r = byId.get(row.unitCode.toLowerCase());
-    return r ? [syncAlert(row, r)] : [];
+    return r ? [toAlert(row, r)] : [];
   });
 }
 
@@ -116,28 +130,7 @@ export async function getAlerts(): Promise<ManagerAlert[]> {
   const alerts: ManagerAlert[] = [];
   for (const row of await loadOpenAlerts(getDb())) {
     const r = byId.get(row.unitCode.toLowerCase());
-    if (r) alerts.push(syncAlert(row, r));
-  }
-  // Override requests stay in memory until ticket 6. One only makes sense once the
-  // engine's flag differs from the proposal, i.e. after the Q4 sync.
-  for (const o of PENDING_OVERRIDES) {
-    const r = byId.get(o.tenantId);
-    if (!r || r.current.flag === o.proposedFlag) continue;
-    alerts.push({
-      id: o.id,
-      tenantId: o.tenantId,
-      kind: "OVERRIDE_APPROVAL",
-      priority: "MEDIUM",
-      createdAt: o.createdAt,
-      title: `${r.tenant.name} · ${r.tenant.unit}`,
-      summary: `Officer proposes ${FLAGS[o.proposedFlag].label} over ${FLAGS[r.current.flag].label}.`,
-      ifApproved: [
-        `The displayed flag becomes ${FLAGS[o.proposedFlag].label}; the engine result stays on record.`,
-        "The override is re-checked at the next quarterly sync.",
-      ],
-      proposedFlag: o.proposedFlag,
-      officerReason: o.reason,
-    });
+    if (r) alerts.push(toAlert(row, r));
   }
   return alerts;
 }
@@ -151,6 +144,12 @@ function toEntry(r: AuditRow): AuditEntry {
     tenantId: r.unitCode?.toLowerCase(),
     detail: describeAudit(r.action, r.detail),
   };
+}
+
+/** The tenant's pending override request, if any. */
+export async function getPendingOverride(id: string): Promise<PendingOverride | null> {
+  if (!UNIT_ID.test(id)) return null;
+  return loadPendingOverride(getDb(), id.toUpperCase());
 }
 
 /** One tenant's referrals, newest first. */
