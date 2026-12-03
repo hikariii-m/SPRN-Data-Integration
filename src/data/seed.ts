@@ -2,10 +2,11 @@
 // reference and figure here is made up for the MVP demo. Never put real
 // tenant data or a real MyKAD number in this file.
 //
-// Ticket 1: units, tenants and household members are loaded into the database
-// by `npm run db:seed` (src/db/seed.ts, which converts ringgit to sen and age to
-// birth year), and the pages read them from there. The quarter data below stays
-// in memory, matched by unit code, until ticket 3 moves it into quarter_inputs.
+// This file is the seed SOURCE only, written in whole ringgit and ages for
+// readability. `npm run db:seed` (src/db/seed.ts) converts it to sen and birth
+// years and loads units, tenants, household members, quarter inputs, Q1–Q3 sync
+// runs and snapshots, and the earlier audit entries. The app reads only the
+// database. Override requests below are still used in memory until ticket 6.
 
 import type { AuditInput } from "@/lib/audit";
 import type { FlagStatus, HouseholdMember, TenantSeed } from "@/types/sprn";
@@ -22,6 +23,17 @@ export const AGE_REFERENCE_YEAR = 2026;
 const RENT = 124;
 
 const m = (role: HouseholdMember["role"], age: number, oku = false): HouseholdMember => ({ role, age, oku });
+
+/**
+ * Quarters the seed records as already synced, with the time each sync ran
+ * (Malaysia time). Q4 is left for the live demo: its inputs are stored, and the
+ * Sync button (ticket 4) computes and saves its snapshots.
+ */
+export const SEEDED_SYNCS = [
+  { quarter: "2026-Q1", at: "2026-03-02T09:00:00+08:00" },
+  { quarter: "2026-Q2", at: "2026-06-01T09:00:00+08:00" },
+  { quarter: "2026-Q3", at: "2026-09-01T09:00:00+08:00" },
+] as const;
 
 /** Builds four quarters from per-quarter incomes and [arrearsRM, months] pairs. */
 function q(incomes: number[], arrears: [number, number][] = []) {

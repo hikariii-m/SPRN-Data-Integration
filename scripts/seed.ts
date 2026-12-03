@@ -3,14 +3,16 @@
 
 import { createOwnerPool, describeError, directDatabaseUrl, drizzleFor } from "@/db/connect";
 import { assertSeedAllowed, seedDatabase } from "@/db/seed";
-import { PAST_AUDIT, TENANTS } from "@/data/seed";
+import { PAST_AUDIT, SEEDED_SYNCS, TENANTS } from "@/data/seed";
 
 export async function seed(): Promise<void> {
   assertSeedAllowed();
   const pool = createOwnerPool(directDatabaseUrl());
   try {
-    const { tenants, auditEntries } = await seedDatabase(drizzleFor(pool), TENANTS, PAST_AUDIT);
-    console.log(`[seed] inserted ${tenants} tenants, ${auditEntries} audit entries (0 = already seeded)`);
+    const r = await seedDatabase(drizzleFor(pool), TENANTS, PAST_AUDIT, SEEDED_SYNCS);
+    console.log(
+      `[seed] inserted ${r.tenants} tenants, ${r.quarterInputs} quarter inputs, ${r.snapshots} snapshots, ${r.auditEntries} audit entries (0 = already seeded)`,
+    );
   } finally {
     await pool.end();
   }

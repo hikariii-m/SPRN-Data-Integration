@@ -6,9 +6,10 @@ import { count, eq } from "drizzle-orm";
 import { AGE_REFERENCE_YEAR, type SeedAuditEntry } from "@/data/seed";
 import type { AuditInput } from "@/lib/audit";
 import { insertSeedAudit } from "./audit";
-import type { TenantSeed } from "@/types/sprn";
+import { classifyHistory } from "@/lib/statusEngine";
+import type { QuarterInput, SnapshotValues, TenantSeed } from "@/types/sprn";
 import type { Db } from "./connect";
-import { auditLog, householdMembers, tenants, units } from "./schema";
+import { auditLog, flagSnapshots, householdMembers, quarterInputs, syncRuns, tenants, units } from "./schema";
 
 type Env = Record<string, string | undefined>;
 
@@ -47,6 +48,37 @@ export function toSeedRows(seed: TenantSeed) {
       declaredHouseholdSize: seed.declaredHouseholdSize,
     },
     members: seed.members.map((m) => ({ role: m.role, birthYear: AGE_REFERENCE_YEAR - m.age, oku: m.oku })),
+    quarters: seed.quarters.map(
+      (q): QuarterInput => ({
+        quarter: q.quarter,
+        incomeSen: ringgitToSen(q.incomeRM),
+        ekasih: seed.ekasih,
+        arrearsSen: ringgitToSen(q.arrearsRM),
+        arrearsMonths: q.arrearsMonths,
+      }),
+    ),
+  };
+}
+
+/** One flag_snapshots row from the engine's result (shared with the sync in ticket 4). */
+export function snapshotRow(s: SnapshotValues, tenantId: string, syncRunId: string) {
+  return {
+    tenantId,
+    quarter: s.quarter,
+    syncRunId,
+    incomeSen: s.input.incomeSen,
+    adjustedSizeTenths: s.household.adjustedSizeTenths,
+    vulnerabilityTenths: s.household.vulnerabilityTenths,
+    arrearsMonths: s.input.arrearsMonths,
+    adults: s.household.adults,
+    children: s.household.children,
+    okuMembers: s.household.okuMembers,
+    limitSen: s.limitSen,
+    configVersion: s.configVersion,
+    pchiSen: s.pchiSen,
+    quartersOverLimit: s.quartersOverLimit,
+    flag: s.flag,
+    reasons: s.reasons,
   };
 }
 
@@ -71,7 +103,8 @@ export async function seedDatabase(
   db: Db,
   seeds: TenantSeed[],
   pastAudit: SeedAuditEntry[] = [],
-): Promise<{ tenants: number; auditEntries: number }> {
+  syncs: readonly { quarter: string; at: string }[] = [],
+): Promise<{ tenants: number; quarterInputs: number; snapshots: number; auditEntries: number }> {
   const rows = seeds.map(toSeedRows);
   return db.transaction(async (tx) => {
     let tenantCount = 0;
@@ -88,21 +121,57 @@ export async function seedDatabase(
       tenantCount = rows.length;
     }
 
+    // Unit code → tenant id, for the parts below.
+    const ids = new Map(
+      (await tx.select({ code: units.code, id: tenants.id }).from(tenants).innerJoin(units, eq(tenants.unitId, units.id))).map(
+        (r) => [r.code, r.id],
+      ),
+    );
+    const tenantId = (code: string) => {
+      const id = ids.get(code);
+      if (!id) throw new Error(`Seed refers to unknown unit ${code}`);
+      return id;
+    };
+
+    let inputCount = 0;
+    const [{ n: inputRows }] = await tx.select({ n: count() }).from(quarterInputs);
+    if (inputRows === 0) {
+      for (const row of rows) {
+        const values = row.quarters.map((q) => ({ ...q, tenantId: tenantId(row.unit.code) }));
+        await tx.insert(quarterInputs).values(values);
+        inputCount += values.length;
+      }
+    }
+
+    let snapshotCount = 0;
+    const [{ n: runRows }] = await tx.select({ n: count() }).from(syncRuns);
+    if (runRows === 0 && syncs.length > 0) {
+      const runIds = new Map<string, string>();
+      for (const s of syncs) {
+        const at = new Date(s.at);
+        const [run] = await tx
+          .insert(syncRuns)
+          .values({ quarter: s.quarter, runByRole: "OFFICER", startedAt: at, finishedAt: at })
+          .returning({ id: syncRuns.id });
+        runIds.set(s.quarter, run.id);
+      }
+      for (const row of rows) {
+        const synced = row.quarters.filter((q) => runIds.has(q.quarter));
+        for (const snap of classifyHistory(synced, row.members)) {
+          await tx.insert(flagSnapshots).values(snapshotRow(snap, tenantId(row.unit.code), runIds.get(snap.quarter)!));
+          snapshotCount += 1;
+        }
+      }
+    }
+
     let auditCount = 0;
     const [{ n: auditRows }] = await tx.select({ n: count() }).from(auditLog);
     if (auditRows === 0 && pastAudit.length > 0) {
-      const ids = new Map(
-        (await tx.select({ code: units.code, id: tenants.id }).from(tenants).innerJoin(units, eq(tenants.unitId, units.id))).map(
-          (r) => [r.code, r.id],
-        ),
-      );
       for (const { unit, at, ...entry } of pastAudit) {
-        const tenantId = unit ? ids.get(unit) : null;
-        if (unit && !tenantId) throw new Error(`Seed audit entry refers to unknown unit ${unit}`);
-        await insertSeedAudit(tx, { ...entry, tenantId } as AuditInput, new Date(at));
+        await insertSeedAudit(tx, { ...entry, tenantId: unit ? tenantId(unit) : null } as AuditInput, new Date(at));
         auditCount += 1;
       }
     }
-    return { tenants: tenantCount, auditEntries: auditCount };
+    return { tenants: tenantCount, quarterInputs: inputCount, snapshots: snapshotCount, auditEntries: auditCount };
   });
 }
