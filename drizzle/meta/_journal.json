@@ -29,6 +29,20 @@
       "when": 1796256364238,
       "tag": "0003_audit_log_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796256767226,
+      "tag": "0004_audit_log_entity_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796256767858,
+      "tag": "0005_audit_log_triggers_always",
+      "breakpoints": true
     }
   ]
 }

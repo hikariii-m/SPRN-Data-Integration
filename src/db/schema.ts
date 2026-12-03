@@ -98,6 +98,16 @@ export const AUDIT_ACTIONS = [
   "ALERT_REJECTED",
 ] as const;
 
+/** Tables an audit entry may point at; each arrives with its ticket. */
+export const AUDIT_ENTITY_TYPES = [
+  "sync_runs",
+  "flag_snapshots",
+  "referrals",
+  "overrides",
+  "manager_alerts",
+  "prepared_actions",
+] as const;
+
 const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 
 export const auditLog = pgTable(
@@ -108,13 +118,14 @@ export const auditLog = pgTable(
     actorRole: text("actor_role", { enum: ACTOR_ROLES }).notNull(),
     action: text("action", { enum: AUDIT_ACTIONS }).notNull(),
     tenantId: uuid("tenant_id").references(() => tenants.id),
-    entityType: text("entity_type"),
+    entityType: text("entity_type", { enum: AUDIT_ENTITY_TYPES }),
     entityId: uuid("entity_id"),
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
   },
   (t) => [
     check("audit_log_actor_role", sql`${t.actorRole} IN (${inList(ACTOR_ROLES)})`),
     check("audit_log_action", sql`${t.action} IN (${inList(AUDIT_ACTIONS)})`),
+    check("audit_log_entity_type", sql`${t.entityType} IN (${inList(AUDIT_ENTITY_TYPES)})`),
     check("audit_log_entity_pair", sql`(${t.entityType} IS NULL) = (${t.entityId} IS NULL)`),
     check("audit_log_detail_object", sql`jsonb_typeof(${t.detail}) = 'object'`),
     // No full IC number anywhere in the detail (house rule 6).
