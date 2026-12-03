@@ -54,10 +54,14 @@ inputs used: `income_sen`, `adjusted_size_tenths`, `vulnerability_tenths`, `arre
 ⛔ unique (tenant_id, quarter). `config_version` comes from `CONFIG_VERSION` in `src/config/thresholds.ts`; a test fails if
 a policy number changes without it.
 
-**referrals** (never edited): `tenant_id` · `flag_snapshot_id → flag_snapshots` (the flag it acted on) · `agency`
-⛔ one of the four routes in the brief · `requests text[]` ⛔ not empty · `notes` ⛔ ≥ 10 characters, no IC ·
-`created_by_role` · `submit_key uuid` ⛔ **unique**: a double-clicked Submit is refused, not recorded twice.
-Shown as "submitted" (no status column: replies are Out)
+**referrals** (never edited; ticket 5): `tenant_id` · ⛔ (`flag_snapshot_id`, `tenant_id`) → flag_snapshots (id, tenant_id):
+the tenant's own flag result it acted on · `agency` ⛔ one of the four routes in the brief, and ⛔ **the one that matches that
+flag** (trigger, ENABLE ALWAYS: Amber → eKasih/JKM, Yellow → LHDN/PADU, Purple → JPN Finance/Legal, Red → PR1MA/KPKT; Green
+has none) · `requests text[]` ⛔ not empty and ⛔ only codes from that agency's list (e.g. WELFARE_AID; text shown on screen) ·
+`notes` ⛔ 10–1,000 characters, no IC · `created_by_role` ⛔ = OFFICER · `submit_key uuid` ⛔ **unique**: a double-clicked
+Submit is saved once (the server returns the saved one) · ⛔ unique (`flag_snapshot_id`, `agency`): one referral per agency per
+flag result; a later sync allows a new one. The server takes the agency from the tenant's latest saved flag, never from the
+browser. Shown as "submitted" (no status column: replies are Out). App role: INSERT + SELECT.
 
 **overrides** (the request only, never edited): `tenant_id` · `flag_snapshot_id → flag_snapshots` (the engine result
 it would override, so a sync running at the same moment cannot make it stale) · `proposed_flag` ·

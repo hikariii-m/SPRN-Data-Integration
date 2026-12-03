@@ -81,9 +81,29 @@ export function createAppPool(url: string): Pool {
   return new AppRolePool({ connectionString: url, max: APP_POOL_MAX, idleTimeoutMillis: APP_POOL_IDLE_MS });
 }
 
-/** Error text for logs: message and stack only, never extra properties a driver may attach. */
+/**
+ * Error text for logs: error names, Postgres codes, constraint names and
+ * messages along the cause chain, and where it was thrown. Never the SQL or
+ * its parameters (drizzle puts both in "Failed query: …" messages, and those
+ * parameters can hold an officer's free text), nor other driver properties.
+ */
 export function describeError(err: unknown): string {
-  return err instanceof Error ? (err.stack ?? err.message) : String(err);
+  const parts: string[] = [];
+  let where = "";
+  for (let e: unknown = err, depth = 0; e && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
+    if (!(e instanceof Error) && typeof e !== "object") {
+      parts.push(String(e));
+      break;
+    }
+    const x = e as { name?: string; message?: string; code?: unknown; constraint?: unknown; stack?: string };
+    const message = typeof x.message === "string" && !x.message.startsWith("Failed query") ? x.message.split("\n")[0].slice(0, 300) : "(query failed)";
+    const code = typeof x.code === "string" ? ` code=${x.code}` : "";
+    const constraint = typeof x.constraint === "string" ? ` constraint=${x.constraint}` : "";
+    parts.push(`${x.name ?? "Error"}: ${message}${code}${constraint}`);
+    where ||= x.stack?.split("\n").find((l) => l.trim().startsWith("at "))?.trim() ?? "";
+  }
+  if (parts.length === 0) parts.push(String(err));
+  return `${parts.join(" <- ")}${where ? ` (${where})` : ""}`;
 }
 
 /** Owner-role pool for migrations and the seed. Never used by request handlers. */

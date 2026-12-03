@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { DossierActions } from "@/components/DossierActions";
 import { FlagBadge } from "@/components/FlagBadge";
 import { B40_LIMIT_IS_PLACEHOLDER } from "@/config/thresholds";
-import { FLAGS, formatSen, formatTenths } from "@/lib/flags";
+import { formatAuditTime } from "@/lib/audit";
+import { AGENCIES, DEFAULT_AGENCY, FLAGS, formatSen, formatTenths, requestLabel } from "@/lib/flags";
 import { describeReasons } from "@/lib/reasons";
-import { getAuditForTenant, getRecord } from "@/lib/records";
+import { getAuditForTenant, getRecord, getReferrals } from "@/lib/records";
 
 const ROLE_LABEL = { HEAD: "Head", SPOUSE: "Spouse", ADULT: "Adult", CHILD: "Child" } as const;
 const EKASIH_LABEL = { NONE: "Not registered", MISKIN: "Miskin", MISKIN_TEGAR: "Miskin tegar" } as const;
@@ -21,6 +22,9 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
   // Display only: whole percent change from integer sen (Math.round, halves round up).
   const incomeChange = seed.declaredIncomeSen === 0 ? 0 : Math.round(((current.input.incomeSen - seed.declaredIncomeSen) * 100) / seed.declaredIncomeSen);
   const audit = await getAuditForTenant(seed.id);
+  const referrals = await getReferrals(seed.id);
+  // One referral per agency per flag result: already done for this result?
+  const currentReferral = referrals.find((r) => r.quarter === current.quarter && r.agency === DEFAULT_AGENCY[current.flag]);
   const f = FLAGS[current.flag];
 
   const compare = [
@@ -51,7 +55,13 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
             <span className="font-mono">{seed.icRef}</span>
           </span>
         </div>
-        <DossierActions tenantName={seed.name} unit={seed.unit} flag={current.flag} />
+        <DossierActions
+          unitId={seed.id}
+          tenantName={seed.name}
+          unit={seed.unit}
+          flag={current.flag}
+          referredOn={currentReferral ? formatAuditTime(currentReferral.createdAt) : undefined}
+        />
       </section>
 
       <div className="flex flex-wrap items-start gap-5">
@@ -145,6 +155,26 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
                 </li>
               ))}
             </ul>
+          </section>
+
+          <section aria-labelledby="referrals-title" className="rounded-xl border border-line bg-white px-5.5 py-4.5">
+            <h2 id="referrals-title" className="mb-3 text-base font-semibold">Referrals</h2>
+            {referrals.length === 0 ? (
+              <p className="text-sm text-muted">No referrals yet.</p>
+            ) : (
+              <ul className="flex flex-col gap-3 text-sm">
+                {referrals.map((r) => (
+                  <li key={r.id} className="flex flex-col gap-1">
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">{AGENCIES[r.agency].name}</span>
+                      <span className="rounded bg-teal-soft px-2 py-0.5 text-xs font-medium text-teal-dark">Submitted</span>
+                    </span>
+                    <span className="text-[13px] text-muted">{r.requests.map((code) => requestLabel(r.agency, code)).join(" · ")}</span>
+                    <span className="text-xs text-muted">{formatAuditTime(r.createdAt)} · for the {r.quarter} result · by Officer</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
           <section className="rounded-xl border border-line bg-white px-5.5 py-4.5">

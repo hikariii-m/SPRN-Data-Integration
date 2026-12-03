@@ -3,6 +3,8 @@
 // Money is integer sen; ⛔ rules from DATABASE.md are enforced as constraints here.
 
 import { sql } from "drizzle-orm";
+import { AGENCIES } from "@/lib/flags";
+import type { Agency } from "@/types/sprn";
 import {
   bigint,
   boolean,
@@ -178,6 +180,8 @@ export const flagSnapshots = pgTable(
     check("flag_snapshots_reasons_array", sql`jsonb_typeof(${t.reasons}) = 'array' AND jsonb_array_length(${t.reasons}) > 0`),
     check("flag_snapshots_reasons_no_ic", sql`${t.reasons}::text !~ '[0-9]{6}-?[0-9]{2}-?[0-9]{4}'`),
     unique("flag_snapshots_tenant_quarter").on(t.tenantId, t.quarter),
+    // Lets a referral's (flag_snapshot_id, tenant_id) point here, so it acts on that tenant's own result.
+    unique("flag_snapshots_id_tenant").on(t.id, t.tenantId),
     index("flag_snapshots_quarter_flag").on(t.quarter, t.flag),
   ],
 );
@@ -217,6 +221,48 @@ export const managerAlerts = pgTable(
     // A retried or concurrent sync cannot raise the same alert twice (DATABASE.md 3.5).
     uniqueIndex("manager_alerts_sync_unique").on(t.kind, t.tenantId, t.quarter).where(sql`${t.kind} <> 'OVERRIDE_APPROVAL'`),
     index("manager_alerts_status").on(t.status),
+  ],
+);
+
+// Ticket 5: referrals. One-way: shown as "submitted", never edited (agency
+// replies are Out). Each acts on one stored flag result, goes to the agency that
+// matches that flag (trigger in migration 0012), and asks for that agency's own
+// requests only.
+
+export const AGENCY_CODES = Object.keys(AGENCIES) as Agency[];
+
+/** CASE agency WHEN … THEN requests <@ ARRAY[…] END, from the same list the form uses. */
+const requestsMatchAgency = (agency: unknown, requests: unknown) =>
+  sql`CASE ${agency} ${sql.raw(
+    AGENCY_CODES.map((a) => `WHEN '${a}' THEN ARRAY[${AGENCIES[a].requests.map((r) => `'${r.code}'`).join(", ")}]::text[]`).join(" "),
+  )} END @> ${requests}`;
+
+export const referrals = pgTable(
+  "referrals",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id").notNull(),
+    flagSnapshotId: uuid("flag_snapshot_id").notNull(),
+    agency: text("agency", { enum: AGENCY_CODES as [Agency, ...Agency[]] }).notNull(),
+    requests: text("requests").array().notNull(),
+    notes: text("notes").notNull(),
+    createdByRole: text("created_by_role").notNull(),
+    submitKey: uuid("submit_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "referrals_snapshot_fk", columns: [t.flagSnapshotId, t.tenantId], foreignColumns: [flagSnapshots.id, flagSnapshots.tenantId] }),
+    check("referrals_agency", sql`${t.agency} IN (${sql.raw(AGENCY_CODES.map((a) => `'${a}'`).join(", "))})`),
+    check("referrals_requests_present", sql`cardinality(${t.requests}) > 0`),
+    check("referrals_requests_match_agency", requestsMatchAgency(t.agency, t.requests)),
+    check("referrals_notes_length", sql`length(trim(${t.notes})) BETWEEN 10 AND 1000`),
+    check("referrals_notes_no_ic", sql`${t.notes} !~ '[0-9]{6}-?[0-9]{2}-?[0-9]{4}'`),
+    check("referrals_created_by_officer", sql`${t.createdByRole} = 'OFFICER'`),
+    // A double-clicked Submit is refused, not recorded twice.
+    unique("referrals_submit_key").on(t.submitKey),
+    // One referral per agency per flag result (decision B); a later sync allows a new one.
+    unique("referrals_snapshot_agency").on(t.flagSnapshotId, t.agency),
+    index("referrals_tenant_id").on(t.tenantId),
   ],
 );
 
