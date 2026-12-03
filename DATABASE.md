@@ -164,7 +164,7 @@ The seed source (`src/data/seed.ts`) is written in whole ringgit and ages; the s
 
 ## Where migrations run
 - **Preview:** `vercel-build` migrates and seeds the shared Neon branch `preview` (Neon's free plan allows few
-  branches, so all previews share it), only when `VERCEL_ENV=preview`, and refuses if the preview's database host is
+  branches, so all previews share it) through `PREVIEW_DATABASE_URL_UNPOOLED`, only when `VERCEL_ENV=preview`, and refuses if the preview's database host is
   production's (`PRODUCTION_DB_HOST`, a host name only, no password; missing = refuse).
 - **Production:** never in a build. The owner runs the "Migrate production database" GitHub Action by hand, after a
   rehearsal on a Neon branch and a backup; it reads the secret `PRODUCTION_DATABASE_URL_UNPOOLED`.

@@ -58,7 +58,8 @@ Neon's free plan allows only a few branches, so the project uses exactly two:
 
 - `main`: **production**. Migrated only by the "Migrate production database" GitHub Action; never seeded.
 - `preview`: shared by **every** Vercel preview deployment. Its build migrates and seeds it
-  (`scripts/preview-db.ts`), and refuses if a preview ever points at production (`PRODUCTION_DB_HOST`).
+  (`scripts/preview-db.ts`), and refuses if a preview ever points at production (`PRODUCTION_DB_HOST`). Previews read only
+  `PREVIEW_DATABASE_URL_UNPOOLED`: the integration's own `DATABASE_URL_UNPOOLED` covers Preview too and points at production.
 
 Automatic per-preview branches in the Neon–Vercel integration are switched off. Previews are used one at a time
 (one ticket per branch), so sharing `preview` is fine.

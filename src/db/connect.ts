@@ -14,22 +14,33 @@ type Env = Record<string, string | undefined>;
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /**
+ * Which variable holds the database for this deployment. A Vercel preview reads
+ * only PREVIEW_DATABASE_URL_UNPOOLED (the shared Neon branch "preview"), never
+ * DATABASE_URL_UNPOOLED: the Neon integration sets that one to production for
+ * Preview as well, and it cannot be edited.
+ */
+export function databaseUrlVariable(env: Env = process.env): "PREVIEW_DATABASE_URL_UNPOOLED" | "DATABASE_URL_UNPOOLED" {
+  return env.VERCEL_ENV === "preview" ? "PREVIEW_DATABASE_URL_UNPOOLED" : "DATABASE_URL_UNPOOLED";
+}
+
+/**
  * The direct (unpooled) connection string. `SET ROLE` is a per-session setting,
  * so it must not go through Neon's transaction-mode pooler (PgBouncer), which
  * can hand the next query to a different server session.
  */
 export function directDatabaseUrl(env: Env = process.env): string {
-  const url = env.DATABASE_URL_UNPOOLED;
-  if (!url) throw new Error("DATABASE_URL_UNPOOLED is not set (Neon direct connection string).");
+  const name = databaseUrlVariable(env);
+  const url = env[name];
+  if (!url) throw new Error(`${name} is not set (Neon direct connection string).`);
   let hostname: string;
   try {
     hostname = new URL(url).hostname;
   } catch {
     // Never rethrow the URL error: it carries the full string, password included.
-    throw new Error("DATABASE_URL_UNPOOLED is not a valid connection string.");
+    throw new Error(`${name} is not a valid connection string.`);
   }
   if (/-pooler\./.test(hostname)) {
-    throw new Error("DATABASE_URL_UNPOOLED points at the Neon pooler; use the direct (unpooled) host.");
+    throw new Error(`${name} points at the Neon pooler; use the direct (unpooled) host.`);
   }
   return url;
 }
