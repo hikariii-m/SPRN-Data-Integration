@@ -1,39 +1,51 @@
 import Link from "next/link";
 import { FlagBadge } from "@/components/FlagBadge";
-import { CURRENT_QUARTER, LAST_SYNC_AT } from "@/data/seed";
 import { FLAGS, FLAG_ORDER } from "@/lib/flags";
 import { describeReasons } from "@/lib/reasons";
-import { countByFlag, getAlerts, getRecords, getTransitions } from "@/lib/records";
+import { formatAuditTime } from "@/lib/audit";
+import { countByFlag, getAlerts, getRecords, getSyncInfo, getTransitions } from "@/lib/records";
 
 export const metadata = { title: "Sync results · SPRN" };
 
 export default async function SyncResultsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ run?: string }>;
+  searchParams: Promise<{ done?: string }>;
 }) {
-  const { run } = await searchParams;
+  const { done } = await searchParams;
+  const { latest, previousQuarter } = await getSyncInfo();
+  if (!latest) {
+    return (
+      <main className="mx-auto flex max-w-[1360px] flex-col gap-4 px-4 pb-10 pt-7 sm:px-8">
+        <Link href="/" className="text-sm font-medium text-teal no-underline">← Back to dashboard</Link>
+        <h1 className="text-[26px] font-semibold">Sync results</h1>
+        <p className="text-sm text-muted">No quarter has been synced yet. Run the sync from the dashboard.</p>
+      </main>
+    );
+  }
   const records = await getRecords();
   const before = countByFlag(records, "previous");
   const after = countByFlag(records, "current");
   const transitions = await getTransitions();
-  const alerts = (await getAlerts()).filter((a) => a.kind !== "OVERRIDE_APPROVAL");
+  const alerts = (await getAlerts()).filter((a) => a.kind !== "OVERRIDE_APPROVAL" && a.quarter === latest.quarter);
 
   return (
     <main className="mx-auto flex max-w-[1360px] flex-col gap-6 px-4 pb-10 pt-7 sm:px-8">
       <Link href="/" className="text-sm font-medium text-teal no-underline">← Back to dashboard</Link>
 
-      {run === "1" && (
+      {done === "1" && (
         <div role="status" className="rounded-xl border border-[#cde6e3] bg-teal-soft px-5 py-4 text-sm text-teal-dark">
-          <strong className="font-semibold">Sync complete.</strong> In this prototype the sync replays the seeded 2026-Q4
-          data; the live version will pull from MyGDX and run on the server.
+          <strong className="font-semibold">Sync complete.</strong> {latest.quarter} was computed on the server from the
+          mocked PADU, LHDN, eKasih and SPRN data and saved, with every change in the audit log.
         </div>
       )}
 
       <div>
-        <h1 className="text-[26px] font-semibold">Sync results · 2026-Q3 → {CURRENT_QUARTER}</h1>
+        <h1 className="text-[26px] font-semibold">
+          Sync results · {previousQuarter ? `${previousQuarter} → ` : ""}{latest.quarter}
+        </h1>
         <p className="mt-1.5 text-sm text-muted">
-          Quarterly MyGDX sync, {LAST_SYNC_AT}. Sources: PADU, LHDN, eKasih, SPRN arrears.
+          Quarterly MyGDX sync, {formatAuditTime(latest.finishedAt)}. Sources: PADU, LHDN, eKasih, SPRN arrears.
         </p>
       </div>
 
@@ -82,6 +94,11 @@ export default async function SyncResultsPage({
               </tr>
             </thead>
             <tbody>
+              {transitions.length === 0 && (
+                <tr className="border-t border-line-soft">
+                  <td colSpan={5} className="px-5 py-4 text-muted">No tenant changed flag in this sync.</td>
+                </tr>
+              )}
               {transitions.map(({ record, from, to }) => (
                 <tr key={record.tenant.id} className="border-t border-line-soft align-top">
                   <td className="px-5 py-3 font-mono text-[13px]">{record.tenant.unit}</td>
@@ -109,6 +126,7 @@ export default async function SyncResultsPage({
           <h2 id="alerts-title" className="text-base font-semibold">Alerts raised for the Housing Manager</h2>
           <Link href="/manager" className="text-sm font-medium text-teal no-underline">Open Manager centre →</Link>
         </div>
+        {alerts.length === 0 && <p className="text-sm text-muted">No alerts were raised in this sync.</p>}
         <ul className="flex flex-col gap-2 text-sm">
           {alerts.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-2">

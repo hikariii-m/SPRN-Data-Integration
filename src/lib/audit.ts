@@ -122,25 +122,3 @@ export function formatAuditTime(at: Date): string {
   const p = Object.fromEntries(KL_PARTS.formatToParts(at).map((x) => [x.type, x.value]));
   return `${p.weekday} ${p.day} ${p.month} ${p.year}, ${p.hour}:${p.minute}`;
 }
-
-// ---------- Merging stored and generated entries ----------
-
-export interface AuditEvent {
-  key: string;
-  at: Date;
-  actorRole: ActorRole;
-  action: string;
-  unitCode: string | null;
-  detail: unknown;
-}
-
-/**
- * Newest first. Entries at the same moment keep their input order, generated
- * before stored (so a sync summary stays above its flag changes). With a unit
- * code, generated entries for other units are dropped; stored entries are
- * expected to be filtered by the query already.
- */
-export function mergeAuditEvents(generated: AuditEvent[], stored: AuditEvent[], unitCode?: string): AuditEvent[] {
-  const gen = unitCode ? generated.filter((e) => e.unitCode === unitCode) : generated;
-  return [...gen, ...stored].sort((a, b) => b.at.getTime() - a.at.getTime());
-}

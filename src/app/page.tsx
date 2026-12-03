@@ -1,16 +1,33 @@
 import Link from "next/link";
 import { TenantRegister, type RegisterRow } from "@/components/TenantRegister";
 import { B40_LIMIT_IS_PLACEHOLDER, B40_PCHI_LIMIT_SEN } from "@/config/thresholds";
-import { CURRENT_QUARTER, LAST_SYNC_AT } from "@/data/seed";
 import { FLAGS, FLAG_ORDER, formatSen, parseFlag } from "@/lib/flags";
-import { countByFlag, getRecords } from "@/lib/records";
+import { SyncButton } from "@/components/SyncButton";
+import { formatAuditTime } from "@/lib/audit";
+import { countByFlag, getRecords, getSyncInfo } from "@/lib/records";
+
+const INFO = "border-[#cde6e3] bg-teal-soft text-teal-dark";
+const WARN = "border-flag-yellow/40 bg-flag-yellow-bg text-flag-yellow-fg";
+
+/** Messages after the Sync button, keyed by the result the server sent back. */
+const SYNC_NOTICE: Record<string, { tone: string; text: (quarter?: string, at?: string) => string }> = {
+  nothing_to_sync: {
+    tone: INFO,
+    text: (q, at) => (q ? `Nothing new to sync: ${q} was already synced on ${at}.` : "Nothing to sync: no agency data has arrived yet."),
+  },
+  already_synced: { tone: INFO, text: (q, at) => `Another sync of ${q ?? "this quarter"} finished first (${at ?? "just now"}). Nothing was changed twice.` },
+  incomplete: { tone: WARN, text: () => "Sync not run: agency data for the next quarter is missing for some units. Nothing was saved." },
+  error: { tone: WARN, text: () => "The sync could not be completed and nothing was saved. Please try again; if it keeps failing, tell the system owner." },
+};
 
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ flag?: string }>;
+  searchParams: Promise<{ flag?: string; sync?: string }>;
 }) {
-  const { flag } = await searchParams;
+  const { flag, sync } = await searchParams;
+  const { latest, previousQuarter } = await getSyncInfo();
+  const notice = SYNC_NOTICE[sync ?? ""];
   const initialFlag = parseFlag(flag);
   const records = await getRecords();
   const now = countByFlag(records, "current");
@@ -41,7 +58,9 @@ export default async function DashboardPage({
         <div>
           <h1 className="text-[26px] font-semibold">Operations dashboard</h1>
           <p className="mt-1.5 text-sm text-muted">
-            Quarter {CURRENT_QUARTER} · last synced {LAST_SYNC_AT} · {records.length} units in sample
+            {latest
+              ? `Quarter ${latest.quarter} · last synced ${formatAuditTime(latest.finishedAt)} · ${records.length} units in sample`
+              : "No quarter has been synced yet"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
@@ -51,18 +70,15 @@ export default async function DashboardPage({
           >
             View last sync results
           </Link>
-          <Link
-            href="/sync?run=1"
-            className="inline-flex h-11 items-center gap-2 rounded-lg bg-teal px-4 text-sm font-medium text-white no-underline hover:bg-teal-dark"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M20 11a8 8 0 0 0-14.9-4M4 13a8 8 0 0 0 14.9 4" />
-              <path d="M4 4v4h4M20 20v-4h-4" />
-            </svg>
-            Run Quarterly MyGDX Sync
-          </Link>
+          <SyncButton />
         </div>
       </div>
+
+      {notice && (
+        <div role="status" className={`rounded-xl border px-5 py-4 text-sm ${notice.tone}`}>
+          {notice.text(latest?.quarter, latest ? formatAuditTime(latest.finishedAt) : undefined)}
+        </div>
+      )}
 
       <section aria-label="Flag summary" className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5">
         {FLAG_ORDER.map((f) => {
@@ -84,7 +100,11 @@ export default async function DashboardPage({
               <span className="text-[32px] font-semibold leading-tight">{now[f]}</span>
               <span className="text-xs text-muted">{FLAGS[f].category}</span>
               <span className={`text-xs ${FLAGS[f].text}`}>
-                {delta === 0 ? "No change since Q3" : `${delta > 0 ? "+" : "−"}${Math.abs(delta)} since Q3`}
+                {!previousQuarter
+                  ? "\u00a0"
+                  : delta === 0
+                    ? `No change since ${previousQuarter}`
+                    : `${delta > 0 ? "+" : "−"}${Math.abs(delta)} since ${previousQuarter}`}
               </span>
             </Link>
           );
