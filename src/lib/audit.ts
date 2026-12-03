@@ -4,7 +4,7 @@
 // second set of strings here, not a data change.
 
 import { z } from "zod";
-import { ACTOR_ROLES, AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from "@/db/schema";
+import { ACTOR_ROLES, AUDIT_ACTIONS, AUDIT_ENTITY_TYPES, PREPARED_KINDS } from "@/db/schema";
 import { AGENCIES, FLAGS, FLAG_ORDER } from "@/lib/flags";
 import type { Agency, AlertKind, FlagStatus } from "@/types/sprn";
 
@@ -25,7 +25,7 @@ export const AUDIT_DETAIL = {
   ALERT_RAISED: z.strictObject({ kind: alertKind }),
   REFERRAL_SUBMITTED: z.strictObject({ agency }),
   OVERRIDE_REQUESTED: z.strictObject({ engineFlag: flag, proposedFlag: flag }),
-  ALERT_APPROVED: z.strictObject({ kind: alertKind }),
+  ALERT_APPROVED: z.strictObject({ kind: alertKind, prepared: z.array(z.enum(PREPARED_KINDS)).max(4).optional() }),
   ALERT_REJECTED: z.strictObject({ kind: alertKind }),
 } satisfies Record<AuditAction, z.ZodType>;
 
@@ -80,6 +80,16 @@ const ALERT_LABEL: Record<AlertKind, string> = {
   OVERRIDE_APPROVAL: "Override",
 };
 
+export type PreparedKind = (typeof PREPARED_KINDS)[number];
+
+/** What an approval prepares, as shown on screen (BM in ticket 9). */
+export const PREPARED_LABEL: Record<PreparedKind, string> = {
+  REASSESSMENT_NOTICE: "60-day reassessment notice",
+  TRANSITION_PLAN: "6-month transition plan",
+  RECOVERY_CASE: "recovery case for JPN Finance / Legal",
+  RESTRUCTURING_PLAN: "rent restructuring plan (hardship)",
+};
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The sentence shown in the Detail column. Unknown or malformed detail shows a neutral line, never raw JSON. */
@@ -99,8 +109,12 @@ export function describeAudit(action: string, detail: unknown): string {
       return `Referred to ${AGENCIES[d.agency as Agency].name}.`;
     case "OVERRIDE_REQUESTED":
       return `Proposed ${FLAGS[d.proposedFlag as FlagStatus].label} over ${FLAGS[d.engineFlag as FlagStatus].label}. Awaiting Housing Manager.`;
-    case "ALERT_APPROVED":
-      return `${ALERT_LABEL[d.kind as AlertKind]} approved.`;
+    case "ALERT_APPROVED": {
+      const prepared = (d.prepared as string[] | undefined) ?? [];
+      return prepared.length
+        ? `${ALERT_LABEL[d.kind as AlertKind]} approved. Prepared: ${prepared.map((k) => PREPARED_LABEL[k as PreparedKind]).join(", ")}.`
+        : `${ALERT_LABEL[d.kind as AlertKind]} approved.`;
+    }
     case "ALERT_REJECTED":
       return `${ALERT_LABEL[d.kind as AlertKind]} rejected.`;
   }
