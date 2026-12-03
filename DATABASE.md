@@ -163,7 +163,9 @@ The seed source (`src/data/seed.ts`) is written in whole ringgit and ages; the s
 `birth_year` (2026 − age) on insert, and does nothing if units already exist.
 
 ## Where migrations run
-- **Preview:** `vercel-build` migrates and seeds the preview's Neon branch, only when `VERCEL_ENV=preview`.
+- **Preview:** `vercel-build` migrates and seeds the shared Neon branch `preview` (Neon's free plan allows few
+  branches, so all previews share it), only when `VERCEL_ENV=preview`, and refuses if the preview's database host is
+  production's (`PRODUCTION_DB_HOST`, a host name only, no password; missing = refuse).
 - **Production:** never in a build. The owner runs the "Migrate production database" GitHub Action by hand, after a
   rehearsal on a Neon branch and a backup; it reads the secret `PRODUCTION_DATABASE_URL_UNPOOLED`.
 - **Tests:** PGlite applies the same generated files in `drizzle/`.
