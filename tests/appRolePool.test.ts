@@ -146,4 +146,15 @@ describe("secrets stay out of errors and logs", () => {
     expect(describeError(thrown)).not.toContain("s3cretpw");
     expect(Object.keys(thrown as object)).toEqual([]);
   });
+  it("an error summary never includes the SQL or its parameters, only codes and messages", () => {
+    const pgErr = Object.assign(new Error('new row for relation "referrals" violates check constraint "referrals_notes_length"'), {
+      code: "23514",
+      constraint: "referrals_notes_length",
+      detail: "Failing row contains (… private note …)",
+    });
+    const wrapped = Object.assign(new Error('Failed query: insert into "referrals" … \nparams: Private note text'), { cause: pgErr });
+    const out = describeError(wrapped);
+    expect(out).toMatch(/code=23514 constraint=referrals_notes_length/);
+    expect(out).not.toMatch(/Private note|private note|params|insert into/);
+  });
 });

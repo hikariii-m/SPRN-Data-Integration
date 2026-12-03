@@ -36,6 +36,7 @@ const q = async <T>(sql: string, params: unknown[] = []) => (await state.client!
 const form = (over: Partial<ReferralForm> = {}): ReferralForm => ({
   unitId: "ls2-a-03-07",
   submitKey: randomUUID(),
+  flagShown: "AMBER",
   requests: ["WELFARE_AID", "OKU_MEDICAL"],
   notes: "Household income dropped after the spouse's OKU assessment.",
   ...over,
@@ -73,21 +74,32 @@ describe("submitReferral", () => {
   });
 
   it("refuses a Green tenant, requests from another agency's list, and an unknown unit", async () => {
-    expect(await submitReferral(state.db!, form({ unitId: "ls2-a-06-04" }))).toEqual({ status: "no_referral_for_flag", flag: "GREEN" });
+    expect(await submitReferral(state.db!, form({ unitId: "ls2-a-06-04", flagShown: "GREEN" }))).toEqual({ status: "no_referral_for_flag", flag: "GREEN" });
     expect(await submitReferral(state.db!, form({ requests: ["DEBT_RECOVERY_NOTICE"] }))).toEqual({ status: "bad_requests" });
     expect(await submitReferral(state.db!, form({ unitId: "ls2-z-99-99" }))).toEqual({ status: "not_found" });
     expect((await q<{ n: number }>("SELECT count(*)::int AS n FROM referrals"))[0].n).toBe(0);
   });
 
   it("routes each flag to its own agency", async () => {
-    const cases: [string, string, string[]][] = [
-      ["ls2-b-11-02", "JPN_FINANCE_LEGAL", ["ARREARS_RECOVERY"]], // Purple
-      ["ls2-b-05-09", "LHDN_PADU", ["INCOME_VERIFICATION"]], // Yellow
-      ["ls2-a-08-14", "PR1MA_KPKT_RTO", ["RTO_ELIGIBILITY"]], // Red
+    const cases: [string, ReferralForm["flagShown"], string, string[]][] = [
+      ["ls2-b-11-02", "PURPLE", "JPN_FINANCE_LEGAL", ["ARREARS_RECOVERY"]],
+      ["ls2-b-05-09", "YELLOW", "LHDN_PADU", ["INCOME_VERIFICATION"]],
+      ["ls2-a-08-14", "RED", "PR1MA_KPKT_RTO", ["RTO_ELIGIBILITY"]],
     ];
-    for (const [unitId, agency, requests] of cases) {
-      expect(await submitReferral(state.db!, form({ unitId, requests }))).toMatchObject({ status: "submitted", agency });
+    for (const [unitId, flagShown, agency, requests] of cases) {
+      expect(await submitReferral(state.db!, form({ unitId, flagShown, requests }))).toMatchObject({ status: "submitted", agency });
     }
+  });
+
+  it("refuses when the flag changed since the form was opened (a sync ran in between)", async () => {
+    expect(await submitReferral(state.db!, form({ flagShown: "GREEN" }))).toEqual({ status: "flag_changed", flag: "AMBER" });
+    expect((await q<{ n: number }>("SELECT count(*)::int AS n FROM referrals"))[0].n).toBe(0);
+  });
+
+  it("does not report another unit's referral for a reused submit key", async () => {
+    const f = form();
+    await submitReferral(state.db!, f);
+    expect(await submitReferral(state.db!, { ...f, unitId: "ls2-b-11-02", flagShown: "PURPLE", requests: ["ARREARS_RECOVERY"] })).toEqual({ status: "stale_form" });
   });
 });
 
@@ -97,6 +109,8 @@ describe("the form check (Zod, on the server)", () => {
     expect(check({ requests: [] }).success).toBe(false);
     expect(check({ notes: "   too short  " }).success).toBe(false);
     expect(check({ notes: "x".repeat(1001) }).success).toBe(false);
+    expect(check({ requests: Array.from({ length: 11 }, () => "WELFARE_AID") }).success).toBe(false);
+    expect(check({ flagShown: "BLUE" }).success).toBe(false);
   });
   it("refuses an IC-shaped number in the note", () => {
     const ic = ["0".repeat(6), "0".repeat(2), "0".repeat(4)].join("-"); // built at run time (house rule 6)
@@ -118,14 +132,38 @@ describe("submitReferralAction", () => {
   };
   it("reports success, or puts each problem next to its field", async () => {
     const { submitReferralAction } = await import("@/app/referrals/actions");
-    const ok = await submitReferralAction({ ok: false }, data({ unitId: "ls2-a-03-07", submitKey: randomUUID(), requests: ["WELFARE_AID"], notes: "Income fell sharply this quarter." }));
+    const ok = await submitReferralAction({ ok: false }, data({ unitId: "ls2-a-03-07", submitKey: randomUUID(), flagShown: "AMBER", requests: ["WELFARE_AID"], notes: "Income fell sharply this quarter." }));
     expect(ok).toEqual({ ok: true, message: "Referral to eKasih (ICU JPM) / JKM submitted." });
-    const bad = await submitReferralAction({ ok: false }, data({ unitId: "ls2-b-11-02", submitKey: randomUUID(), notes: "short" }));
+    const bad = await submitReferralAction({ ok: false }, data({ unitId: "ls2-b-11-02", submitKey: randomUUID(), flagShown: "PURPLE", notes: "short" }));
     expect(bad.ok).toBe(false);
     expect(bad.fieldErrors?.requests).toMatch(/at least one/);
     expect(bad.fieldErrors?.notes).toMatch(/at least 10/);
-    const dup = await submitReferralAction({ ok: false }, data({ unitId: "ls2-a-03-07", submitKey: randomUUID(), requests: ["WELFARE_AID"], notes: "Income fell sharply this quarter." }));
+    const dup = await submitReferralAction({ ok: false }, data({ unitId: "ls2-a-03-07", submitKey: randomUUID(), flagShown: "AMBER", requests: ["WELFARE_AID"], notes: "Income fell sharply this quarter." }));
     expect(dup.fieldErrors?.form).toMatch(/already referred/);
+  });
+
+  it("hands back what was typed when it refuses, so the form is not wiped", async () => {
+    const { submitReferralAction } = await import("@/app/referrals/actions");
+    const long = "A long note the officer took time to write. ".repeat(30); // over 1,000 characters
+    const r = await submitReferralAction({ ok: false, attempt: 1 }, data({ unitId: "ls2-a-03-07", submitKey: randomUUID(), flagShown: "AMBER", requests: ["OKU_MEDICAL"], notes: long }));
+    expect(r.fieldErrors?.notes).toMatch(/under 1000/);
+    expect(r.values).toEqual({ notes: long, requests: ["OKU_MEDICAL"] });
+    expect(r.attempt).toBe(2);
+  });
+
+  it("logs a database failure without the officer's note", async () => {
+    const { submitReferralAction } = await import("@/app/referrals/actions");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await state.client!.exec("RESET ROLE");
+    await state.client!.exec("REVOKE INSERT ON referrals FROM sprn_app"); // make the insert fail
+    await state.client!.exec("SET ROLE sprn_app");
+    const note = "Private detail about the family situation here.";
+    const r = await submitReferralAction({ ok: false }, data({ unitId: "ls2-a-03-07", submitKey: randomUUID(), flagShown: "AMBER", requests: ["WELFARE_AID"], notes: note }));
+    expect(r.fieldErrors?.form).toMatch(/could not be saved/);
+    const logged = log.mock.calls.flat().join(" ");
+    expect(logged).toMatch(/permission denied/);
+    expect(logged).not.toContain("Private detail");
+    log.mockRestore();
   });
 });
 
@@ -159,6 +197,17 @@ describe("the database refuses", () => {
   });
   it("a referral pointing at another tenant's flag result", async () => {
     await expect(insert("LS2-A-03-07", "EKASIH_JKM", ["WELFARE_AID"], { snapshotOf: "LS2-A-12-01" })).rejects.toThrow(/referrals_snapshot_fk/);
+  });
+  it("a second referral for the same result and agency, or a reused submit key, at database level", async () => {
+    await submitReferral(state.db!, form());
+    const [r] = await q<{ tenant_id: string; flag_snapshot_id: string; submit_key: string }>("SELECT tenant_id, flag_snapshot_id, submit_key FROM referrals");
+    const ins = (key: string) =>
+      state.client!.query(
+        "INSERT INTO referrals (tenant_id, flag_snapshot_id, agency, requests, notes, created_by_role, submit_key) VALUES ($1, $2, 'EKASIH_JKM', ARRAY['WELFARE_AID'], 'Another note here.', 'OFFICER', $3)",
+        [r.tenant_id, r.flag_snapshot_id, key],
+      );
+    await expect(ins(randomUUID())).rejects.toThrow(/referrals_snapshot_agency/);
+    await expect(ins(r.submit_key)).rejects.toThrow(/referrals_submit_key|referrals_snapshot_agency/);
   });
   it("any change or removal by the app role", async () => {
     await submitReferral(state.db!, form());
