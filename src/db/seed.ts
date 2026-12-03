@@ -1,12 +1,14 @@
 // Loads the 12 synthetic tenants (src/data/seed.ts) into units, tenants and
-// household_members. Converts ringgit to integer sen and ages to birth years.
+// household_members, and the earlier audit entries into audit_log. Converts ringgit to integer sen and ages to birth years.
 // Never runs against production (DATABASE.md, "Seed and demo").
 
-import { count } from "drizzle-orm";
-import { AGE_REFERENCE_YEAR } from "@/data/seed";
+import { count, eq } from "drizzle-orm";
+import { AGE_REFERENCE_YEAR, type SeedAuditEntry } from "@/data/seed";
+import type { AuditInput } from "@/lib/audit";
+import { insertSeedAudit } from "./audit";
 import type { TenantSeed } from "@/types/sprn";
 import type { Db } from "./connect";
-import { householdMembers, tenants, units } from "./schema";
+import { auditLog, householdMembers, tenants, units } from "./schema";
 
 type Env = Record<string, string | undefined>;
 
@@ -60,20 +62,47 @@ export function assertSeedAllowed(env: Env = process.env): void {
   throw new Error("Refusing to seed: not a Vercel preview. To seed a Neon branch by hand, set ALLOW_SEED=1.");
 }
 
-/** Inserts everything in one transaction. Does nothing if units already exist (preview rebuilds). */
-export async function seedDatabase(db: Db, seeds: TenantSeed[]): Promise<{ inserted: number }> {
+/**
+ * Loads the demo data in one transaction. Each part is skipped if its table
+ * already has rows, so a preview rebuild after a new migration adds only what
+ * is new (e.g. the audit entries on a branch seeded before ticket 2).
+ */
+export async function seedDatabase(
+  db: Db,
+  seeds: TenantSeed[],
+  pastAudit: SeedAuditEntry[] = [],
+): Promise<{ tenants: number; auditEntries: number }> {
   const rows = seeds.map(toSeedRows);
   return db.transaction(async (tx) => {
-    const [{ n }] = await tx.select({ n: count() }).from(units);
-    if (n > 0) return { inserted: 0 };
-    for (const row of rows) {
-      const [unit] = await tx.insert(units).values(row.unit).returning({ id: units.id });
-      const [tenant] = await tx
-        .insert(tenants)
-        .values({ ...row.tenant, unitId: unit.id })
-        .returning({ id: tenants.id });
-      await tx.insert(householdMembers).values(row.members.map((m) => ({ ...m, tenantId: tenant.id })));
+    let tenantCount = 0;
+    const [{ n: unitCount }] = await tx.select({ n: count() }).from(units);
+    if (unitCount === 0) {
+      for (const row of rows) {
+        const [unit] = await tx.insert(units).values(row.unit).returning({ id: units.id });
+        const [tenant] = await tx
+          .insert(tenants)
+          .values({ ...row.tenant, unitId: unit.id })
+          .returning({ id: tenants.id });
+        await tx.insert(householdMembers).values(row.members.map((m) => ({ ...m, tenantId: tenant.id })));
+      }
+      tenantCount = rows.length;
     }
-    return { inserted: rows.length };
+
+    let auditCount = 0;
+    const [{ n: auditRows }] = await tx.select({ n: count() }).from(auditLog);
+    if (auditRows === 0 && pastAudit.length > 0) {
+      const ids = new Map(
+        (await tx.select({ code: units.code, id: tenants.id }).from(tenants).innerJoin(units, eq(tenants.unitId, units.id))).map(
+          (r) => [r.code, r.id],
+        ),
+      );
+      for (const { unit, at, ...entry } of pastAudit) {
+        const tenantId = unit ? ids.get(unit) : null;
+        if (unit && !tenantId) throw new Error(`Seed audit entry refers to unknown unit ${unit}`);
+        await insertSeedAudit(tx, { ...entry, tenantId } as AuditInput, new Date(at));
+        auditCount += 1;
+      }
+    }
+    return { tenants: tenantCount, auditEntries: auditCount };
   });
 }

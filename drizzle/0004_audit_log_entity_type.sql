@@ -1,0 +1,1 @@
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_entity_type" CHECK ("audit_log"."entity_type" IN ('sync_runs', 'flag_snapshots', 'referrals', 'overrides', 'manager_alerts', 'prepared_actions'));

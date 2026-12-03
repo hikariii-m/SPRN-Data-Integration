@@ -7,12 +7,15 @@
 // birth year), and the pages read them from there. The quarter data below stays
 // in memory, matched by unit code, until ticket 3 moves it into quarter_inputs.
 
-import type { AuditEntry, FlagStatus, HouseholdMember, TenantSeed } from "@/types/sprn";
+import type { AuditInput } from "@/lib/audit";
+import type { FlagStatus, HouseholdMember, TenantSeed } from "@/types/sprn";
 
 export const PILOT_SITE = "PPR Lembah Subang 2";
 export const QUARTERS = ["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"] as const;
 export const CURRENT_QUARTER = "2026-Q4";
 export const LAST_SYNC_AT = "Tue 1 Dec 2026, 09:12";
+/** The same moment, for ordering generated audit entries against stored ones. */
+export const LAST_SYNC_AT_ISO = "2026-12-01T09:12:00+08:00";
 /** Ages below are as at this year; the database stores birth_year = this year − age. */
 export const AGE_REFERENCE_YEAR = 2026;
 
@@ -131,12 +134,21 @@ export const PENDING_OVERRIDES: {
   },
 ];
 
-/** Earlier audit entries (seeded). The current-quarter sync entries are generated. */
-export const PAST_AUDIT: AuditEntry[] = [
-  { id: "a-0007", at: "Tue 1 Sep 2026, 09:05", actor: "System", action: "SYNC_COMPLETED", detail: "Quarterly MyGDX sync 2026-Q2 → 2026-Q3: 4 flag changes, 1 alert raised." },
-  { id: "a-0008", at: "Wed 2 Sep 2026, 10:21", actor: "Nurul (Officer)", action: "REFERRAL_SUBMITTED", tenantId: "ls2-a-12-01", detail: "Referred to eKasih (ICU JPM) / JKM: welfare aid assessment." },
-  { id: "a-0009", at: "Thu 3 Sep 2026, 15:02", actor: "Housing Manager", action: "ALERT_RESOLVED", tenantId: "ls2-b-11-02", detail: "Arrears escalation approved; ability-to-pay dossier sent to JPN Finance / Legal." },
-  { id: "a-0010", at: "Mon 14 Sep 2026, 11:48", actor: "eKasih (ICU JPM) / JKM", action: "REFERRAL_ACKNOWLEDGED", tenantId: "ls2-a-12-01", detail: "Referral received; case officer assigned." },
-  { id: "a-0011", at: "Tue 1 Dec 2026, 10:05", actor: "Nurul (Officer)", action: "OVERRIDE_REQUESTED", tenantId: "ls2-b-09-06", detail: "Proposed Green over Yellow. Awaiting Housing Manager." },
-  { id: "a-0012", at: "Tue 1 Dec 2026, 11:30", actor: "Nurul (Officer)", action: "OVERRIDE_REQUESTED", tenantId: "ls2-b-05-09", detail: "Proposed Green over Yellow. Awaiting Housing Manager." },
+/**
+ * Earlier audit entries, loaded into audit_log by the seed (ticket 2). Times are
+ * Malaysia time. `detail` is codes and numbers only; the screen builds the text.
+ * The current-quarter sync entries are generated from the engine until ticket 4.
+ */
+export type SeedAuditEntry = AuditInput extends infer T
+  ? T extends AuditInput
+    ? Omit<T, "tenantId" | "entityType" | "entityId"> & { at: string; unit?: string }
+    : never
+  : never;
+
+export const PAST_AUDIT: SeedAuditEntry[] = [
+  { at: "2026-09-01T09:05:00+08:00", actorRole: "SYSTEM", action: "SYNC_COMPLETED", detail: { from: "2026-Q2", to: "2026-Q3", flagChanges: 4, alertsRaised: 1 } },
+  { at: "2026-09-02T10:21:00+08:00", actorRole: "OFFICER", action: "REFERRAL_SUBMITTED", unit: "LS2-A-12-01", detail: { agency: "EKASIH_JKM" } },
+  { at: "2026-09-03T15:02:00+08:00", actorRole: "MANAGER", action: "ALERT_APPROVED", unit: "LS2-B-11-02", detail: { kind: "ARREARS_ESCALATION" } },
+  { at: "2026-12-01T10:05:00+08:00", actorRole: "OFFICER", action: "OVERRIDE_REQUESTED", unit: "LS2-B-09-06", detail: { engineFlag: "YELLOW", proposedFlag: "GREEN" } },
+  { at: "2026-12-01T11:30:00+08:00", actorRole: "OFFICER", action: "OVERRIDE_REQUESTED", unit: "LS2-B-05-09", detail: { engineFlag: "YELLOW", proposedFlag: "GREEN" } },
 ];
