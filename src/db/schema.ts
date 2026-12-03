@@ -226,7 +226,7 @@ export const managerAlerts = pgTable(
 
 // Ticket 5: referrals. One-way: shown as "submitted", never edited (agency
 // replies are Out). Each acts on one stored flag result, goes to the agency that
-// matches that flag (trigger in migration 0011), and asks for that agency's own
+// matches that flag (trigger in migration 0012), and asks for that agency's own
 // requests only.
 
 export const AGENCY_CODES = Object.keys(AGENCIES) as Agency[];

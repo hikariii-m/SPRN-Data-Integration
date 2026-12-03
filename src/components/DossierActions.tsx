@@ -111,9 +111,11 @@ function ReferralForm({
   const err = state.fieldErrors ?? {};
 
   return (
-    <form action={formAction} noValidate>
+    // React resets a form after its action; the key remounts it with what was submitted as the defaults.
+    <form key={state.attempt ?? 0} action={formAction} noValidate>
       <input type="hidden" name="unitId" value={unitId} />
       <input type="hidden" name="submitKey" value={submitKey} />
+      <input type="hidden" name="flagShown" value={flag} />
       <DialogHeader
         id="ref-title"
         title="Refer to agency"
@@ -131,7 +133,13 @@ function ReferralForm({
           <legend className="mb-2 text-sm font-medium">What are you requesting?</legend>
           {AGENCIES[agency].requests.map((r, i) => (
             <label key={r.code} className="flex min-h-8 items-center gap-2.5 text-sm">
-              <input type="checkbox" name="requests" value={r.code} defaultChecked={i < 2} className="size-[18px] accent-teal" />
+              <input
+                type="checkbox"
+                name="requests"
+                value={r.code}
+                defaultChecked={state.values ? state.values.requests.includes(r.code) : i < 2}
+                className="size-[18px] accent-teal"
+              />
               {r.label}
             </label>
           ))}
@@ -143,6 +151,7 @@ function ReferralForm({
           <textarea
             name="notes"
             rows={4}
+            defaultValue={state.values?.notes}
             aria-invalid={Boolean(err.notes)}
             aria-describedby={err.notes ? "ref-notes-error" : undefined}
             placeholder="What has changed for this household, and what you are asking the agency to do"

@@ -10,7 +10,9 @@ const IC_PATTERN = /[0-9]{6}-?[0-9]{2}-?[0-9]{4}/;
 export const referralForm = z.object({
   unitId: z.string().regex(/^ls2-[a-z]-\d{2}-\d{2}$/, "Unknown unit."),
   submitKey: z.uuid("This form has expired. Close it and open it again."),
-  requests: z.array(z.string().regex(/^[A-Z_]+$/)).min(1, "Choose at least one request."),
+  requests: z.array(z.string().regex(/^[A-Z_]+$/)).min(1, "Choose at least one request.").max(10, "Too many requests."),
+  /** The flag the pop-up showed, so a sync in between is caught instead of guessed at. */
+  flagShown: z.enum(["GREEN", "YELLOW", "AMBER", "PURPLE", "RED"]),
   notes: z
     .string()
     .trim()
@@ -26,4 +28,7 @@ export interface ReferralFormState {
   ok: boolean;
   message?: string;
   fieldErrors?: Partial<Record<"requests" | "notes" | "form", string>>;
+  /** What was submitted, so a refused form shows it again instead of clearing it. */
+  values?: { notes: string; requests: string[] };
+  attempt?: number;
 }

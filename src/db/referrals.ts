@@ -15,14 +15,25 @@ export type SubmitReferralResult =
   | { status: "not_found" }
   | { status: "no_referral_for_flag"; flag: FlagStatus | null }
   | { status: "bad_requests" }
+  | { status: "flag_changed"; flag: FlagStatus | null }
+  | { status: "stale_form" }
   | { status: "already_referred"; agency: Agency };
 
 export async function submitReferral(db: Db, form: ReferralForm): Promise<SubmitReferralResult> {
   // A repeated submit (double click, retry) with the same key returns the saved referral.
   const existing = async () =>
-    (await db.select({ id: referrals.id, agency: referrals.agency }).from(referrals).where(eq(referrals.submitKey, form.submitKey)))[0];
+    (
+      await db
+        .select({ id: referrals.id, agency: referrals.agency, unitCode: units.code })
+        .from(referrals)
+        .innerJoin(tenants, eq(referrals.tenantId, tenants.id))
+        .innerJoin(units, eq(tenants.unitId, units.id))
+        .where(eq(referrals.submitKey, form.submitKey))
+    )[0];
+  const repeat = (row: { id: string; agency: Agency; unitCode: string }): SubmitReferralResult =>
+    row.unitCode === form.unitId.toUpperCase() ? { status: "submitted", referralId: row.id, agency: row.agency, repeated: true } : { status: "stale_form" };
   const already = await existing();
-  if (already) return { status: "submitted", referralId: already.id, agency: already.agency, repeated: true };
+  if (already) return repeat(already);
 
   let agencyTried: Agency | null = null;
   try {
@@ -40,8 +51,10 @@ export async function submitReferral(db: Db, form: ReferralForm): Promise<Submit
         .where(eq(flagSnapshots.tenantId, tenant.id))
         .orderBy(desc(flagSnapshots.quarter))
         .limit(1);
-      const agency = latest ? DEFAULT_AGENCY[latest.flag] : null;
-      if (!latest || !agency) return { status: "no_referral_for_flag", flag: latest?.flag ?? null };
+      // A sync since the pop-up opened may have changed the flag, and so the agency.
+      if (!latest || latest.flag !== form.flagShown) return { status: "flag_changed", flag: latest?.flag ?? null };
+      const agency = DEFAULT_AGENCY[latest.flag];
+      if (!agency) return { status: "no_referral_for_flag", flag: latest.flag };
       agencyTried = agency;
 
       const allowed = new Set(AGENCIES[agency].requests.map((r) => r.code));
@@ -73,7 +86,7 @@ export async function submitReferral(db: Db, form: ReferralForm): Promise<Submit
   } catch (err) {
     if (isUniqueViolation(err, "referrals_submit_key")) {
       const row = await existing();
-      if (row) return { status: "submitted", referralId: row.id, agency: row.agency, repeated: true };
+      if (row) return repeat(row);
     }
     if (agencyTried && isUniqueViolation(err, "referrals_snapshot_agency")) return { status: "already_referred", agency: agencyTried };
     throw err;
