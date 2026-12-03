@@ -86,16 +86,16 @@ describe("what the pages read", () => {
     expect(new Set(records.map((r) => r.current.quarter))).toEqual(new Set(["2026-Q3"]));
     expect(records.every((r) => r.current.stored)).toBe(true);
     expect((await getSyncInfo()).latest?.quarter).toBe("2026-Q3");
-    expect(await getAlerts()).toEqual([]); // proposals of Green over Green make no sense yet
+    expect(await getAlerts()).toEqual([]);
   });
 
-  it("after the sync: Q4, its four alerts, and the two override requests", async () => {
+  it("after the sync: Q4 and its four alerts (no made-up override requests)", async () => {
     await action();
     const { getAlerts, getRecords, getSyncAlerts } = await import("@/lib/records");
     expect(new Set((await getRecords()).map((r) => r.current.quarter))).toEqual(new Set(["2026-Q4"]));
     const alerts = await getAlerts();
-    expect(alerts.filter((a) => a.kind !== "OVERRIDE_APPROVAL")).toHaveLength(4);
-    expect(alerts.filter((a) => a.kind === "OVERRIDE_APPROVAL").map((a) => a.tenantId).sort()).toEqual(["ls2-b-05-09", "ls2-b-09-06"]);
+    expect(alerts).toHaveLength(4);
+    expect(alerts.some((a) => a.kind === "OVERRIDE_APPROVAL")).toBe(false);
     expect((await getSyncAlerts("2026-Q4")).map((a) => a.tenantId).sort()).toEqual(["ls2-a-08-14", "ls2-a-12-01", "ls2-b-07-03", "ls2-b-11-02"]);
     expect(await getSyncAlerts("2026-Q3")).toEqual([]);
     const faizal = alerts.find((a) => a.tenantId === "ls2-a-12-01")!;
