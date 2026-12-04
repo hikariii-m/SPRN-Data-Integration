@@ -7,11 +7,11 @@ const OPTIONS: { lang: Lang; short: string }[] = [
   { lang: "en", short: "EN" },
 ];
 
-/** Header switch between Bahasa Malaysia and English. Plain buttons, so it works without scripts too. */
+/** Sidebar switch between Bahasa Malaysia and English. Plain buttons, so it works without scripts too. */
 export function LangSwitch({ lang }: { lang: Lang }) {
   const t = dict(lang);
   return (
-    <form action={setLangAction} role="group" aria-label={t.layout.language} className="flex rounded-md border border-white/20 p-0.5 text-sm">
+    <form action={setLangAction} role="group" aria-label={t.layout.language} className="flex rounded-[10px] border border-accent-border bg-white p-[3px] text-[13px]">
       {OPTIONS.map((o) => (
         <button
           key={o.lang}
@@ -21,7 +21,7 @@ export function LangSwitch({ lang }: { lang: Lang }) {
           lang={o.lang}
           aria-pressed={lang === o.lang}
           title={t.layout.languageNames[o.lang]}
-          className={`h-8 min-w-10 rounded px-2 ${lang === o.lang ? "bg-white font-semibold text-navy" : "text-[#b9c7d3] hover:text-white"}`}
+          className={`h-[34px] flex-1 rounded-lg px-2 ${lang === o.lang ? "bg-accent font-semibold text-white" : "text-muted hover:text-ink"}`}
         >
           {o.short}
         </button>

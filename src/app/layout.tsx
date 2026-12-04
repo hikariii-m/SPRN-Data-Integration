@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import "@fontsource-variable/inter";
 import { LangSwitch } from "@/components/LangSwitch";
 import { NavLinks } from "@/components/NavLinks";
 import { RoleSwitch } from "@/components/RoleSwitch";
-import { PILOT_SITE } from "@/data/seed";
+import { Skyline } from "@/components/Skyline";
 import { dict } from "@/i18n";
 import { getAlerts } from "@/lib/records";
 import { getLang, getRole } from "@/lib/session";
@@ -26,33 +27,29 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const role = await getRole();
   return (
     <html lang={t.htmlLang}>
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
-        />
-      </head>
-      <body className="min-h-screen font-sans antialiased">
-        <div className="bg-flag-yellow-bg px-4 py-1.5 text-center text-xs text-flag-yellow-fg">
-          {t.layout.banner}
-        </div>
-        <header className="bg-navy text-white">
-          <div className="mx-auto flex min-h-16 max-w-[1360px] flex-wrap items-center gap-4 px-4 py-2 sm:px-8">
-            <Link href="/" className="flex flex-1 basis-72 items-center gap-3 text-white no-underline">
-              <span className="flex size-8 items-center justify-center rounded-md bg-teal text-[13px] font-semibold">JPN</span>
+      {/* data-role sets the accent: Slate Blue for the Officer, Deep Teal for the Housing Manager (globals.css). */}
+      <body data-role={role} className="min-h-screen font-sans antialiased">
+        <div className="flex min-h-screen flex-wrap">
+          <aside className="flex max-w-full flex-[1_1_248px] flex-col gap-7 border-r border-dusty/45 bg-white/70 px-4 py-6 backdrop-blur-xl md:max-w-[264px]">
+            <Link href="/" className="flex items-center gap-3 px-2 text-ink no-underline">
+              <span className="flex size-10 items-center justify-center rounded-xl bg-slate-blue text-[13px] font-bold tracking-wide text-white">JPN</span>
               <span className="flex flex-col">
-                <span className="text-[15px] font-semibold">{t.layout.appName}</span>
-                <span className="text-xs text-navy-muted">{t.layout.siteSubtitle(PILOT_SITE)}</span>
+                <span className="text-[15px] font-semibold">{t.layout.appShort}</span>
+                <span className="text-xs text-muted">{t.layout.appSub}</span>
               </span>
             </Link>
             <NavLinks alertCount={alertCount} lang={lang} />
-            <RoleSwitch role={role} lang={lang} />
-            <LangSwitch lang={lang} />
+            <div className="mt-auto flex flex-col gap-3 rounded-2xl border border-accent-border bg-accent-tint/80 p-4">
+              <RoleSwitch role={role} lang={lang} />
+              <LangSwitch lang={lang} />
+              <p className="text-[11px] leading-relaxed text-muted">{t.layout.prototypeNote}</p>
+            </div>
+          </aside>
+          <div className="relative isolate min-w-0 flex-[999_1_560px]">
+            <Skyline />
+            {children}
           </div>
-        </header>
-        {children}
+        </div>
       </body>
     </html>
   );

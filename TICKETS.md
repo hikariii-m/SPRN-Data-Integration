@@ -18,7 +18,9 @@ different model (Sonnet) → fix → owner merges.
 | 7 | Manager decisions: conditional update, comment required to reject, prepared actions (hardship → rent restructuring plan), approved overrides change the displayed flag, referrals follow it, outdated overrides cannot be approved | Done |
 | 8 | Role switch enforced on the server (toggle, no sign-in); warning on sync alerts for a tenant shown with an approved override | Done |
 | 9 | Bahasa Malaysia / English switch on every screen | Done |
-| 10 | Errors and logging pass (log error code, constraint and message only: drizzle errors carry SQL parameters); security checklist (book 4.4); smoke test (book 4.12) | In review |
+| 10 | Errors and logging pass (log error code, constraint and message only: drizzle errors carry SQL parameters); security checklist (book 4.4); smoke test (book 4.12) | Done |
+| 11a | Visual refresh, part 1: design tokens (calm blue-grey palette, Inter self-hosted), sidebar, accent that follows the acting role, Putrajaya sketch, dashboard | In review |
+| 11b | Visual refresh, part 2: tenant file, Manager centre (role banner), sync results, audit log, dialogs, error pages | |
 
 ## Owner decisions so far
 - Build in web chats (no local machine); package installs allowed in Claude's network settings.

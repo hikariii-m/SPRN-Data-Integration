@@ -35,9 +35,10 @@ export const en = {
   layout: {
     title: "SPRN · Socioeconomic Integration (MVP)",
     description: "Tenancy monitoring and allocation integrity for JPN-managed PPR. Prototype with synthetic data.",
-    banner:
-      "Prototype with synthetic data only. No real tenant data or MyKAD numbers. Everything you do here is saved and audited. The role switch shows who is acting; it is not a sign-in.",
-    appName: "SPRN · Socioeconomic Integration",
+    prototypeNote:
+      "Prototype with synthetic data only: no real tenant data or MyKAD numbers. Everything you do is saved and audited. The role switch shows who is acting; it is not a sign-in.",
+    appShort: "SPRN",
+    appSub: "Socioeconomic Integration",
     siteSubtitle: (site: string) => `${site} · Modeled MVP dataset`,
     navLabel: "Main",
     nav: { dashboard: "Dashboard", sync: "Sync results", manager: "Manager centre", audit: "Audit log" },
@@ -129,7 +130,8 @@ export const en = {
 
   dashboard: {
     title: "Operations dashboard",
-    subtitle: (quarter: string, at: string, units: number) => `Quarter ${quarter} · last synced ${at} · ${units} units in sample`,
+    eyebrow: (site: string, quarter: string) => `${site} · Quarter ${quarter}`,
+    lastSynced: (at: string, units: number) => `Last synced ${at} · ${units} units in sample`,
     notSynced: "No quarter has been synced yet",
     viewLastSync: "View last sync results",
     officerRunsSync: "The Officer runs the quarterly sync.",
@@ -138,6 +140,12 @@ export const en = {
     changeSince: (delta: string, q: string) => `${delta} since ${q}`,
     arrearsShort: (amount: string, n: number) => `${amount} · ${n} mo`,
     noChange: "No change",
+    distributionTitle: "Flag distribution",
+    distributionNote: (units: number) => `Engine results · ${units} units`,
+    changedSummary: (n: number) => (n === 0 ? "No tenant changed flag this quarter." : `${plural(n, "tenant", "tenants")} changed flag this quarter.`),
+    waitingTitle: "Waiting for the Housing Manager",
+    openCentre: "Open centre →",
+    noWaiting: "Nothing is waiting. Every case has been decided.",
   },
 
   register: {
