@@ -15,8 +15,8 @@ import { referralForm, type ReferralForm } from "@/lib/referrals";
 
 const state: { db: Db | null; client: PGlite | null } = { db: null, client: null };
 vi.mock("@/db/client", () => ({ getDb: () => state.db }));
-const acting = vi.hoisted(() => ({ role: "OFFICER" as "OFFICER" | "MANAGER" }));
-vi.mock("@/lib/session", () => ({ getRole: async () => acting.role }));
+const acting = vi.hoisted(() => ({ role: "OFFICER" as "OFFICER" | "MANAGER", lang: "en" as "en" | "ms" }));
+vi.mock("@/lib/session", () => ({ getRole: async () => acting.role, getLang: async () => acting.lang }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 beforeEach(async () => {
@@ -142,6 +142,20 @@ describe("submitReferralAction", () => {
     expect(bad.fieldErrors?.notes).toMatch(/at least 10/);
     const dup = await submitReferralAction({ ok: false }, data({ unitId: "ls2-a-03-07", submitKey: randomUUID(), flagShown: "AMBER", requests: ["WELFARE_AID"], notes: "Income fell sharply this quarter." }));
     expect(dup.fieldErrors?.form).toMatch(/already referred/);
+  });
+
+  it("answers in BM when the screen is in Bahasa Malaysia (ticket 9)", async () => {
+    const { submitReferralAction } = await import("@/app/referrals/actions");
+    acting.lang = "ms";
+    try {
+      const bad = await submitReferralAction({ ok: false }, data({ unitId: "ls2-b-11-02", submitKey: randomUUID(), flagShown: "PURPLE", notes: "pendek" }));
+      expect(bad.fieldErrors?.requests).toBe("Pilih sekurang-kurangnya satu permohonan.");
+      expect(bad.fieldErrors?.notes).toBe("Tambah catatan ringkas untuk agensi (sekurang-kurangnya 10 aksara).");
+      const ok = await submitReferralAction({ ok: false }, data({ unitId: "ls2-a-03-07", submitKey: randomUUID(), flagShown: "AMBER", requests: ["WELFARE_AID"], notes: "Pendapatan jatuh suku tahun ini." }));
+      expect(ok).toEqual({ ok: true, message: "Rujukan kepada eKasih (ICU JPM) / JKM telah dihantar." });
+    } finally {
+      acting.lang = "en";
+    }
   });
 
   it("hands back what was typed when it refuses, so the form is not wiped", async () => {

@@ -1,35 +1,35 @@
-// Reason codes (stored in flag_snapshots.reasons) → the sentences on screen.
-// English now; ticket 9 adds the Bahasa Malaysia set beside it.
+// Reason codes (stored in flag_snapshots.reasons) → the sentences on screen, in
+// the chosen language. The stored codes and numbers never change.
 
+import { en, type Dict } from "@/i18n/en";
 import { formatSen } from "@/lib/flags";
 import type { Reason } from "@/types/sprn";
 
-const months = (n = 0) => `${n} month${n === 1 ? "" : "s"}`;
-const quarters = (n = 0) => `${n} quarter${n === 1 ? "" : "s"}`;
-
-export function describeReason(r: Reason): string {
+export function describeReason(r: Reason, t: Dict = en): string {
   const pchi = formatSen(r.pchiSen ?? 0);
+  const m = t.common.months(r.arrearsMonths);
+  const q = t.common.quarters(r.quartersOverLimit);
   switch (r.code) {
     case "ARREARS_OVER_LIMIT":
-      return `In arrears for ${months(r.arrearsMonths)} while PCHI ${pchi} is above the limit: ability to pay is established.`;
+      return t.reasons.ARREARS_OVER_LIMIT(m, pchi);
     case "ALSO_MEETS_RED":
-      return `Also meets Red criteria: over the limit ${quarters(r.quartersOverLimit)} in a row.`;
+      return t.reasons.ALSO_MEETS_RED(q);
     case "ARREARS_AT_OR_UNDER_LIMIT":
-      return `In arrears for ${months(r.arrearsMonths)} while PCHI ${pchi} is at or below the limit: reads as inability to pay.`;
+      return t.reasons.ARREARS_AT_OR_UNDER_LIMIT(m, pchi);
     case "OVER_LIMIT_STREAK":
-      return `PCHI above the limit for ${quarters(r.quartersOverLimit)} in a row, with no arrears.`;
+      return t.reasons.OVER_LIMIT_STREAK(q);
     case "OVER_LIMIT_FIRST":
-      return `PCHI above the limit for ${quarters(r.quartersOverLimit)} so far: monitor before reassessment.`;
+      return t.reasons.OVER_LIMIT_FIRST(q);
     case "NEAR_LIMIT":
-      return `PCHI ${pchi} is within ±${r.bandPercent ?? 0}% of the limit: boundary case to monitor.`;
+      return t.reasons.NEAR_LIMIT(pchi, r.bandPercent ?? 0);
     case "BELOW_LIMIT":
-      return `PCHI ${pchi} is below the limit and rent is up to date.`;
+      return t.reasons.BELOW_LIMIT(pchi);
     default:
-      return "Reason unavailable.";
+      return t.reasons.unavailable;
   }
 }
 
-export function describeReasons(reasons: unknown): string[] {
-  if (!Array.isArray(reasons)) return ["Reason unavailable."];
-  return reasons.map((r) => (r && typeof r === "object" && "code" in r ? describeReason(r as Reason) : "Reason unavailable."));
+export function describeReasons(reasons: unknown, t: Dict = en): string[] {
+  if (!Array.isArray(reasons)) return [t.reasons.unavailable];
+  return reasons.map((r) => (r && typeof r === "object" && "code" in r ? describeReason(r as Reason, t) : t.reasons.unavailable));
 }

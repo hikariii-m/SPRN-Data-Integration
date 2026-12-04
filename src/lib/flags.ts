@@ -1,51 +1,34 @@
+import { en, type Dict } from "@/i18n/en";
 import type { Agency, FlagStatus } from "@/types/sprn";
 
-// Display metadata for each flag. Every flag always shows its name next to
-// its colour, so meaning never relies on colour alone.
-export const FLAGS: Record<
-  FlagStatus,
-  { label: string; category: string; action: string; badge: string; dot: string; text: string; panel: string }
-> = {
+// Colours for each flag. Every flag always shows its name (from the language
+// dictionary, `t.flags`) next to its colour, so meaning never relies on colour alone.
+export const FLAGS: Record<FlagStatus, { badge: string; dot: string; text: string; panel: string }> = {
   GREEN: {
-    label: "Green",
-    category: "Compliant & eligible",
-    action: "Automated lease renewal, no manual step needed.",
     badge: "bg-flag-green-bg text-flag-green-fg",
     dot: "bg-flag-green",
     text: "text-flag-green-fg",
     panel: "bg-flag-green-bg/50 border-flag-green/30",
   },
   YELLOW: {
-    label: "Yellow",
-    category: "Boundary · monitor",
-    action: "Schedule a pre-audit check of volatile or gig income.",
     badge: "bg-flag-yellow-bg text-flag-yellow-fg",
     dot: "bg-flag-yellow",
     text: "text-flag-yellow-fg",
     panel: "bg-flag-yellow-bg/50 border-flag-yellow/30",
   },
   AMBER: {
-    label: "Amber",
-    category: "Vulnerable hardship",
-    action: "Inability to pay: start rent restructuring and a welfare referral.",
     badge: "bg-flag-amber-bg text-flag-amber-fg",
     dot: "bg-flag-amber",
     text: "text-flag-amber-fg",
     panel: "bg-flag-amber-bg/50 border-flag-amber/30",
   },
   PURPLE: {
-    label: "Purple",
-    category: "Wilful default",
-    action: "Refusal to pay: issue a formal debt recovery notice.",
     badge: "bg-flag-purple-bg text-flag-purple-fg",
     dot: "bg-flag-purple",
     text: "text-flag-purple-fg",
     panel: "bg-flag-purple-bg/50 border-flag-purple/30",
   },
   RED: {
-    label: "Red",
-    category: "Over-qualified",
-    action: "Start the 60-day reassessment notice and 6-month transition plan (Manager sign-off).",
     badge: "bg-flag-red-bg text-flag-red-fg",
     dot: "bg-flag-red",
     text: "text-flag-red-fg",
@@ -71,45 +54,18 @@ export const DEFAULT_AGENCY: Record<FlagStatus, Agency | null> = {
   RED: "PR1MA_KPKT_RTO",
 };
 
-export const AGENCIES: Record<Agency, { name: string; description: string; requests: { code: string; label: string }[] }> = {
-  EKASIH_JKM: {
-    name: "eKasih (ICU JPM) / JKM",
-    description: "Welfare aid, medical and OKU assistance",
-    requests: [
-      { code: "WELFARE_AID", label: "Welfare aid assessment" },
-      { code: "OKU_MEDICAL", label: "OKU / medical assistance" },
-      { code: "RENT_RESTRUCTURING", label: "Rent restructuring plan (JPN internal)" },
-    ],
-  },
-  LHDN_PADU: {
-    name: "LHDN / PADU verification",
-    description: "Request an updated income check",
-    requests: [
-      { code: "INCOME_VERIFICATION", label: "Updated income verification" },
-      { code: "HOUSEHOLD_CHECK", label: "Household composition check" },
-    ],
-  },
-  JPN_FINANCE_LEGAL: {
-    name: "JPN Finance / Legal",
-    description: "Ability-to-pay dossier for arrears recovery",
-    requests: [
-      { code: "DEBT_RECOVERY_NOTICE", label: "Formal debt recovery notice" },
-      { code: "ARREARS_RECOVERY", label: "Administrative arrears recovery" },
-    ],
-  },
-  PR1MA_KPKT_RTO: {
-    name: "PR1MA / KPKT Rent-to-Own",
-    description: "Housing transition placement",
-    requests: [
-      { code: "TRANSITION_PLACEMENT", label: "Housing transition placement" },
-      { code: "RTO_ELIGIBILITY", label: "Rent-to-Own eligibility check" },
-    ],
-  },
+// The request codes each agency accepts (the database checks the same list).
+// Names, descriptions and request labels are in the language dictionary (`t.agencies`).
+export const AGENCIES: Record<Agency, { requests: { code: string }[] }> = {
+  EKASIH_JKM: { requests: [{ code: "WELFARE_AID" }, { code: "OKU_MEDICAL" }, { code: "RENT_RESTRUCTURING" }] },
+  LHDN_PADU: { requests: [{ code: "INCOME_VERIFICATION" }, { code: "HOUSEHOLD_CHECK" }] },
+  JPN_FINANCE_LEGAL: { requests: [{ code: "DEBT_RECOVERY_NOTICE" }, { code: "ARREARS_RECOVERY" }] },
+  PR1MA_KPKT_RTO: { requests: [{ code: "TRANSITION_PLACEMENT" }, { code: "RTO_ELIGIBILITY" }] },
 };
 
-/** "WELFARE_AID" → "Welfare aid assessment" (English; BM in ticket 9). */
-export function requestLabel(agency: Agency, code: string): string {
-  return AGENCIES[agency].requests.find((r) => r.code === code)?.label ?? code;
+/** "WELFARE_AID" → "Welfare aid assessment" (or its BM text). An unknown code is shown as it is. */
+export function requestLabel(agency: Agency, code: string, t: Dict = en): string {
+  return Object.hasOwn(t.agencies[agency].requests, code) ? t.agencies[agency].requests[code] : code;
 }
 
 /**

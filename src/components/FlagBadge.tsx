@@ -1,16 +1,20 @@
+import { dict, type Lang } from "@/i18n";
 import { FLAGS } from "@/lib/flags";
 import type { FlagStatus } from "@/types/sprn";
 
 export function FlagBadge({
   flag,
+  lang,
   withCategory = false,
   size = "sm",
 }: {
   flag: FlagStatus;
+  lang: Lang;
   withCategory?: boolean;
   size?: "sm" | "md";
 }) {
   const f = FLAGS[flag];
+  const words = dict(lang).flags[flag];
   return (
     <span
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full font-medium ${f.badge} ${
@@ -18,8 +22,8 @@ export function FlagBadge({
       }`}
     >
       <span aria-hidden="true" className={`size-2 rounded-full ${f.dot}`} />
-      {f.label}
-      {withCategory && <span className="font-normal">· {f.category}</span>}
+      {words.label}
+      {withCategory && <span className="font-normal">· {words.category}</span>}
     </span>
   );
 }

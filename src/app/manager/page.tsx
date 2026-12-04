@@ -5,11 +5,16 @@ import { getAlerts, getDecidedAlerts, getRecords } from "@/lib/records";
 import type { ManagerAlert } from "@/types/sprn";
 import { overrideWarning } from "@/lib/overrideWarning";
 import { can } from "@/lib/roles";
-import { getRole } from "@/lib/session";
+import { getLang, getRole } from "@/lib/session";
+import { dict } from "@/i18n";
 
-export const metadata = { title: "Manager centre · SPRN" };
+export async function generateMetadata() {
+  return { title: dict(await getLang()).manager.metaTitle };
+}
 
 export default async function ManagerCentrePage() {
+  const lang = await getLang();
+  const t = dict(lang);
   const records = new Map((await getRecords()).map((r) => [r.tenant.id, r]));
   const toBoard = (list: ManagerAlert[]): BoardAlert[] => list.flatMap((a) => {
     const r = records.get(a.tenantId);
@@ -21,25 +26,25 @@ export default async function ManagerCentrePage() {
     return [{
       ...a,
       flag: snap.flag,
-      reasons: describeReasons(snap.reasons),
+      reasons: describeReasons(snap.reasons, t),
       history: r.history.slice(Math.max(0, at - 1), at + 1).map((h) => ({ quarter: h.quarter, pchiSen: h.pchiSen, flag: h.flag })),
       quartersOverLimit: snap.quartersOverLimit,
-      arrears: snap.input.arrearsMonths ? `${formatSen(snap.input.arrearsSen)} · ${snap.input.arrearsMonths} months` : "None",
-      overrideWarning: overrideWarning(a, r.display, snap, r.current.quarter),
+      arrears: snap.input.arrearsMonths ? t.common.arrearsMonths(formatSen(snap.input.arrearsSen), snap.input.arrearsMonths) : t.common.none,
+      overrideWarning: overrideWarning(a, r.display, snap, r.current.quarter, t),
     }];
   });
-  const open = toBoard(await getAlerts());
-  const decided = toBoard(await getDecidedAlerts());
+  const open = toBoard(await getAlerts(t));
+  const decided = toBoard(await getDecidedAlerts(t));
 
   return (
     <main className="mx-auto flex max-w-[1360px] flex-col gap-5 px-4 pb-10 pt-7 sm:px-8">
       <div>
-        <h1 className="text-[26px] font-semibold">Manager notification centre</h1>
+        <h1 className="text-[26px] font-semibold">{t.manager.title}</h1>
         <p className="mt-1.5 text-sm text-muted">
-          Cases that need the Housing Manager&apos;s sign-off. Every decision is recorded in the audit log.
+          {t.manager.intro}
         </p>
       </div>
-      <ManagerBoard open={open} decided={decided} canDecide={can(await getRole(), "decide")} />
+      <ManagerBoard key={lang} open={open} decided={decided} canDecide={can(await getRole(), "decide")} lang={lang} />
     </main>
   );
 }

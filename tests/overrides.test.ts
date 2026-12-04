@@ -16,8 +16,8 @@ import { overrideForm, type OverrideForm } from "@/lib/overrides";
 
 const state: { db: Db | null; client: PGlite | null } = { db: null, client: null };
 vi.mock("@/db/client", () => ({ getDb: () => state.db }));
-const acting = vi.hoisted(() => ({ role: "OFFICER" as "OFFICER" | "MANAGER" }));
-vi.mock("@/lib/session", () => ({ getRole: async () => acting.role }));
+const acting = vi.hoisted(() => ({ role: "OFFICER" as "OFFICER" | "MANAGER", lang: "en" as "en" | "ms" }));
+vi.mock("@/lib/session", () => ({ getRole: async () => acting.role, getLang: async () => acting.lang }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), cache: <T,>(fn: T) => fn }));
 
@@ -234,6 +234,31 @@ describe("override requests are the Officer's (ticket 8)", () => {
     } finally {
       acting.role = "OFFICER";
       warn.mockRestore();
+    }
+  });
+});
+
+describe("in Bahasa Malaysia (ticket 9)", () => {
+  it("answers in BM, and saves the same data as in English", async () => {
+    const { submitOverrideAction } = await import("@/app/overrides/actions");
+    acting.lang = "ms";
+    try {
+      const fd = (reason: string) => {
+        const d = new FormData();
+        for (const [k, v] of Object.entries({ unitId: "ls2-b-05-09", submitKey: randomUUID(), flagShown: "YELLOW", proposedFlag: "GREEN", reason })) d.append(k, v);
+        return d;
+      };
+      const short = await submitOverrideAction({ ok: false }, fd("terlalu pendek"));
+      expect(short.fieldErrors?.reason).toBe("Terangkan sebab dalam sekurang-kurangnya 20 aksara. Pengurus dan log audit bergantung kepadanya.");
+      const ok = await submitOverrideAction(short, fd(form().reason));
+      expect(ok).toEqual({ ok: true, message: "Pindaan status kepada Hijau telah dipohon. Menunggu Pengurus Perumahan." });
+      expect(await count("SELECT count(*)::int AS n FROM overrides WHERE proposed_flag = 'GREEN'")).toBe(1);
+      acting.role = "MANAGER";
+      const refused = await submitOverrideAction({ ok: false }, fd(form().reason));
+      expect(refused.fieldErrors?.form).toBe("Tukar kepada Pegawai untuk memohon pindaan status. Tiada apa-apa yang disimpan.");
+    } finally {
+      acting.lang = "en";
+      acting.role = "OFFICER";
     }
   });
 });

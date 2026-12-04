@@ -1,11 +1,12 @@
 // The audit vocabulary: what each action's `detail` must contain (checked on the
 // server with Zod before any write), and how an entry reads on screen. `detail`
-// holds codes and numbers only, so the Bahasa Malaysia text in ticket 9 is a
-// second set of strings here, not a data change.
+// holds codes and numbers only, so the same entry reads in English or Bahasa
+// Malaysia (ticket 9) without any data change.
 
 import { z } from "zod";
 import { ACTOR_ROLES, AUDIT_ACTIONS, AUDIT_ENTITY_TYPES, PREPARED_KINDS } from "@/db/schema";
-import { AGENCIES, FLAGS, FLAG_ORDER } from "@/lib/flags";
+import { en, type Dict } from "@/i18n/en";
+import { AGENCIES, FLAG_ORDER } from "@/lib/flags";
 import type { Agency, AlertKind, FlagStatus } from "@/types/sprn";
 
 export type ActorRole = (typeof ACTOR_ROLES)[number];
@@ -66,57 +67,35 @@ export type AuditInput = {
   };
 }[AuditAction];
 
-// ---------- How entries read on screen (English; BM arrives in ticket 9) ----------
-
-export const ACTOR_LABEL: Record<ActorRole, string> = {
-  OFFICER: "Officer",
-  MANAGER: "Housing Manager",
-  SYSTEM: "System",
-};
-
-const ALERT_LABEL: Record<AlertKind, string> = {
-  RED_TRANSITION: "Red transition",
-  ARREARS_ESCALATION: "Arrears escalation",
-  OVERRIDE_APPROVAL: "Override",
-};
+// ---------- How entries read on screen (in the chosen language) ----------
 
 export type PreparedKind = (typeof PREPARED_KINDS)[number];
 
-/** What an approval prepares, as shown on screen (BM in ticket 9). */
-export const PREPARED_LABEL: Record<PreparedKind, string> = {
-  REASSESSMENT_NOTICE: "60-day reassessment notice",
-  TRANSITION_PLAN: "6-month transition plan",
-  RECOVERY_CASE: "recovery case for JPN Finance / Legal",
-  RESTRUCTURING_PLAN: "rent restructuring plan (hardship)",
-};
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** The sentence shown in the Detail column. Unknown or malformed detail shows a neutral line, never raw JSON. */
-export function describeAudit(action: string, detail: unknown): string {
-  if (!(AUDIT_ACTIONS as readonly string[]).includes(action)) return "Unrecognised entry.";
+export function describeAudit(action: string, detail: unknown, t: Dict = en): string {
+  if (!(AUDIT_ACTIONS as readonly string[]).includes(action)) return t.audit.unrecognised;
   const parsed = AUDIT_DETAIL[action as AuditAction].safeParse(detail);
-  if (!parsed.success) return "Entry details unavailable.";
+  if (!parsed.success) return t.audit.unavailable;
   const d = parsed.data as Record<string, unknown>;
+  const flag = (f: unknown) => t.flags[f as FlagStatus].label;
+  const kind = () => t.audit.alertKind[d.kind as AlertKind];
   switch (action as AuditAction) {
     case "SYNC_COMPLETED":
-      return `Quarterly MyGDX sync ${d.from} → ${d.to}: ${plural(d.flagChanges as number, "flag change", "flag changes")}, ${plural(d.alertsRaised as number, "alert", "alerts")} raised.`;
+      return t.audit.syncCompleted(d.from as string, d.to as string, d.flagChanges as number, d.alertsRaised as number);
     case "FLAG_CHANGED":
-      return `${FLAGS[d.from as FlagStatus].label} → ${FLAGS[d.to as FlagStatus].label} (${d.quarter}).`;
+      return `${flag(d.from)} → ${flag(d.to)} (${d.quarter}).`;
     case "ALERT_RAISED":
-      return `${ALERT_LABEL[d.kind as AlertKind]} sent to the Housing Manager.`;
+      return t.audit.alertRaised(kind());
     case "REFERRAL_SUBMITTED":
-      return `Referred to ${AGENCIES[d.agency as Agency].name}.`;
+      return t.audit.referred(t.agencies[d.agency as Agency].name);
     case "OVERRIDE_REQUESTED":
-      return `Proposed ${FLAGS[d.proposedFlag as FlagStatus].label} over ${FLAGS[d.engineFlag as FlagStatus].label}. Awaiting Housing Manager.`;
+      return t.audit.overrideRequested(flag(d.proposedFlag), flag(d.engineFlag));
     case "ALERT_APPROVED": {
-      const prepared = (d.prepared as string[] | undefined) ?? [];
-      return prepared.length
-        ? `${ALERT_LABEL[d.kind as AlertKind]} approved. Prepared: ${prepared.map((k) => PREPARED_LABEL[k as PreparedKind]).join(", ")}.`
-        : `${ALERT_LABEL[d.kind as AlertKind]} approved.`;
+      const prepared = (d.prepared as PreparedKind[] | undefined) ?? [];
+      return prepared.length ? t.audit.approvedPrepared(kind(), prepared.map((k) => t.prepared[k]).join(", ")) : t.audit.approved(kind());
     }
     case "ALERT_REJECTED":
-      return `${ALERT_LABEL[d.kind as AlertKind]} rejected.`;
+      return t.audit.rejected(kind());
   }
 }
 
@@ -124,15 +103,20 @@ const KL_PARTS = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Kuala_Lumpur",
   weekday: "short",
   day: "numeric",
-  month: "short",
+  month: "numeric",
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
   hourCycle: "h23",
 });
 
-/** "Tue 1 Sep 2026, 09:05", always in Malaysia time whatever the server's zone. */
-export function formatAuditTime(at: Date): string {
+/**
+ * "Tue 1 Sep 2026, 09:05" (or "Sel 1 Sep 2026, 09:05"), always in Malaysia time
+ * whatever the server's zone. Day and month names come from the dictionary.
+ */
+export function formatAuditTime(at: Date, t: Dict = en): string {
   const p = Object.fromEntries(KL_PARTS.formatToParts(at).map((x) => [x.type, x.value]));
-  return `${p.weekday} ${p.day} ${p.month} ${p.year}, ${p.hour}:${p.minute}`;
+  const weekday = t.date.weekdays[en.date.weekdays.indexOf(p.weekday)] ?? p.weekday;
+  const month = t.date.months[Number(p.month) - 1];
+  return `${weekday} ${p.day} ${month} ${p.year}, ${p.hour}:${p.minute}`;
 }

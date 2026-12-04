@@ -3,10 +3,10 @@
 // The role comes from a toggle, not a sign-in: it says who is acting, it is
 // not security (BRIEF: sign-in is Out; architecture.md §8.5).
 
+import { en, type Dict } from "@/i18n/en";
+
 export const ROLES = ["OFFICER", "MANAGER"] as const;
 export type Role = (typeof ROLES)[number];
-
-export const ROLE_LABEL: Record<Role, string> = { OFFICER: "Officer", MANAGER: "Housing Manager" };
 
 export type RoleAction = "sync" | "refer" | "override" | "decide";
 
@@ -27,10 +27,8 @@ export function parseRole(value: string | undefined): Role {
 }
 
 /** What a refused attempt is told (decision D: nothing saved, no audit entry). */
-export function wrongRoleMessage(action: RoleAction): string {
-  const needed = ROLE_LABEL[ALLOWED[action][0]];
-  const what = { sync: "run the sync", refer: "submit a referral", override: "request an override", decide: "decide this" }[action];
-  return `Switch to the ${needed} to ${what}. Nothing was saved.`;
+export function wrongRoleMessage(action: RoleAction, t: Dict = en): string {
+  return t.wrongRole[action];
 }
 
 export const ROLE_COOKIE = "sprn_role";

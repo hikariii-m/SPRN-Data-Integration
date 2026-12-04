@@ -6,12 +6,12 @@
 
 import { revalidatePath } from "next/cache";
 import { can, wrongRoleMessage } from "@/lib/roles";
-import { getRole } from "@/lib/session";
+import { getLang, getRole } from "@/lib/session";
+import { dict } from "@/i18n";
 import { getDb } from "@/db/client";
 import { describeError } from "@/db/connect";
 import { submitOverride } from "@/db/overrides";
-import { FLAGS } from "@/lib/flags";
-import { overrideForm, type OverrideFormState } from "@/lib/overrides";
+import { makeOverrideForm, type OverrideFormState } from "@/lib/overrides";
 
 export async function submitOverrideAction(prev: OverrideFormState, data: FormData): Promise<OverrideFormState> {
   const text = (k: string) => (typeof data.get(k) === "string" ? (data.get(k) as string) : "");
@@ -24,11 +24,12 @@ export async function submitOverrideAction(prev: OverrideFormState, data: FormDa
   };
   const keep = { values: { proposedFlag: raw.proposedFlag.slice(0, 10), reason: raw.reason.slice(0, 2000) }, attempt: (prev.attempt ?? 0) + 1 };
   const role = await getRole();
+  const t = dict(await getLang());
   if (!can(role, "override")) {
     console.warn(`[override] refused: acting as ${role}`); // nothing changed, so no audit entry (ticket 8, D)
-    return { ok: false, fieldErrors: { form: wrongRoleMessage("override") }, ...keep };
+    return { ok: false, fieldErrors: { form: wrongRoleMessage("override", t) }, ...keep };
   }
-  const parsed = overrideForm.safeParse(raw);
+  const parsed = makeOverrideForm(t).safeParse(raw);
   if (!parsed.success) {
     const fieldErrors: OverrideFormState["fieldErrors"] = {};
     for (const issue of parsed.error.issues) {
@@ -44,18 +45,18 @@ export async function submitOverrideAction(prev: OverrideFormState, data: FormDa
     switch (result.status) {
       case "submitted":
         revalidatePath("/", "layout"); // dossier, Manager centre and its badge, audit log
-        return { ok: true, message: `Override to ${FLAGS[result.proposedFlag].label} requested. Waiting for the Housing Manager.` };
+        return { ok: true, message: t.messages.overrideRequested(t.flags[result.proposedFlag].label) };
       case "already_pending":
         revalidatePath(`/tenants/${parsed.data.unitId}`); // show the pending one instead of the button
-        return { ok: false, fieldErrors: { form: "An override for this tenant is already waiting for the Housing Manager." }, ...keep };
+        return { ok: false, fieldErrors: { form: t.messages.overridePending }, ...keep };
       case "flag_changed":
-        return { ok: false, fieldErrors: { form: "This tenant's flag has changed since you opened this form (a sync ran). Close it and open the dossier again." }, ...keep };
+        return { ok: false, fieldErrors: { form: t.messages.flagChanged }, ...keep };
       case "stale_form":
       case "not_found":
-        return { ok: false, fieldErrors: { form: "This form is out of date. Close it and open the dossier again." }, ...keep };
+        return { ok: false, fieldErrors: { form: t.messages.staleForm }, ...keep };
     }
   } catch (err) {
     console.error("[override] failed:", describeError(err));
-    return { ok: false, fieldErrors: { form: "The override request could not be saved. Please try again." }, ...keep };
+    return { ok: false, fieldErrors: { form: t.messages.overrideFailed }, ...keep };
   }
 }

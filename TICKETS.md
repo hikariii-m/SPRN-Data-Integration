@@ -16,8 +16,8 @@ different model (Sonnet) → fix → owner merges.
 | 5 | Referrals: server-side validation, agency matches the flag, one per agency per result, unique submit_key, audit row, shown as "submitted" | Done |
 | 6 | Override requests: reason required, raises a Manager alert, one pending per tenant, decision lives on the alert | Done |
 | 7 | Manager decisions: conditional update, comment required to reject, prepared actions (hardship → rent restructuring plan), approved overrides change the displayed flag, referrals follow it, outdated overrides cannot be approved | Done |
-| 8 | Role switch enforced on the server (toggle, no sign-in); warning on sync alerts for a tenant shown with an approved override | In review |
-| 9 | Bahasa Malaysia / English switch on every screen | |
+| 8 | Role switch enforced on the server (toggle, no sign-in); warning on sync alerts for a tenant shown with an approved override | Done |
+| 9 | Bahasa Malaysia / English switch on every screen | In review |
 | 10 | Errors and logging pass (log error code, constraint and message only: drizzle errors carry SQL parameters); security checklist (book 4.4); smoke test (book 4.12) | |
 
 ## Owner decisions so far
@@ -30,6 +30,9 @@ different model (Sonnet) → fix → owner merges.
   `PRODUCTION_DATABASE_URL_UNPOOLED`); it is never seeded.
 - Neon keeps two branches: `main` (production) and `preview` (shared by all previews; guarded against pointing at
   production).
+- Screens default to English, with a BM | EN switch in the header (cookie, no audit entry). BM terms chosen by the
+  owner: Pusat Pengurusan (Manager centre), Kemaskini Data (quarterly sync). Agency acronyms (JKM, LHDN, PADU, ICU JPM,
+  KPKT, PR1MA, JPN) are official Malay names and stay as they are in both languages.
 
 ## How each ticket is checked (no secret ever enters a chat)
 | Check | Where | Database |
