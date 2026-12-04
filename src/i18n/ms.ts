@@ -92,7 +92,7 @@ export const ms: Dict = {
     JPN_FINANCE_LEGAL: {
       name: "Kewangan / Perundangan JPN",
       short: "Kewangan / Perundangan JPN",
-      description: "Dosier kemampuan membayar untuk kutipan tunggakan",
+      description: "Fail kemampuan membayar untuk kutipan tunggakan",
       requests: {
         DEBT_RECOVERY_NOTICE: "Notis rasmi tuntutan tunggakan",
         ARREARS_RECOVERY: "Kutipan tunggakan secara pentadbiran",
@@ -127,8 +127,8 @@ export const ms: Dict = {
 
   dashboard: {
     title: "Papan pemuka operasi",
-    subtitle: (quarter, at, units) => `Suku tahun ${quarter} · kemas kini terakhir ${at} · ${units} unit dalam sampel`,
-    notSynced: "Belum ada suku tahun yang dikemas kini",
+    subtitle: (quarter, at, units) => `Suku tahun ${quarter} · Kemaskini Data terakhir ${at} · ${units} unit dalam sampel`,
+    notSynced: "Belum ada suku tahun yang menjalani Kemaskini Data",
     viewLastSync: "Lihat hasil Kemaskini Data terakhir",
     officerRunsSync: "Pegawai menjalankan Kemaskini Data suku tahunan.",
     flagSummary: "Ringkasan status",
@@ -160,7 +160,7 @@ export const ms: Dict = {
   syncButton: { idle: "Jalankan Kemaskini Data Suku Tahunan (MyGDX)", pending: "Sedang mengemas kini…" },
   syncNotice: {
     nothing_to_sync: (q, at) =>
-      q ? `Tiada data baharu: ${q} telah dikemas kini pada ${at}.` : "Tiada data untuk dikemas kini: belum ada data agensi yang diterima.",
+      q ? `Tiada data baharu: ${q} telah menjalani Kemaskini Data pada ${at}.` : "Tiada data untuk Kemaskini Data: belum ada data agensi yang diterima.",
     already_synced: (q, at) =>
       `Kemaskini Data lain bagi ${q ?? "suku tahun ini"} selesai lebih dahulu (${at ?? "sebentar tadi"}). Tiada apa-apa yang diubah dua kali.`,
     incomplete: () => "Kemaskini Data tidak dijalankan: data agensi bagi suku tahun seterusnya tiada untuk sesetengah unit. Tiada apa-apa yang disimpan.",
@@ -171,10 +171,10 @@ export const ms: Dict = {
   sync: {
     metaTitle: "Hasil Kemaskini Data · SPRN",
     title: "Hasil Kemaskini Data",
-    notSynced: "Belum ada suku tahun yang dikemas kini. Jalankan Kemaskini Data dari papan pemuka.",
+    notSynced: "Belum ada suku tahun yang menjalani Kemaskini Data. Jalankan Kemaskini Data dari papan pemuka.",
     completeStrong: "Kemaskini Data selesai.",
     completeRest: (q) =>
-      ` ${q} telah dikira di pelayan daripada data olok-olok PADU, LHDN, eKasih dan SPRN lalu disimpan, dengan setiap perubahan dalam log audit.`,
+      ` ${q} telah dikira di pelayan daripada data sintetik PADU, LHDN, eKasih dan SPRN lalu disimpan, dengan setiap perubahan dalam log audit.`,
     sources: (at) => `Kemaskini Data suku tahunan MyGDX, ${at}. Sumber: PADU, LHDN, eKasih, tunggakan SPRN.`,
     summary: "Ringkasan",
     unitsRecalculated: "Unit dikira semula",
@@ -312,7 +312,7 @@ export const ms: Dict = {
     ],
     arrears: (n, amount) => `${months(n)} (${amount})`,
     purpleSummary: (arrears) => `Ungu: tunggakan kini ${arrears} sedangkan PCHI melebihi had.`,
-    purpleIf: ["Dosier kemampuan membayar yang disahkan dihantar kepada Kewangan / Perundangan JPN.", "Notis rasmi tuntutan tunggakan disediakan."],
+    purpleIf: ["Fail kemampuan membayar yang disahkan dihantar kepada Kewangan / Perundangan JPN.", "Notis rasmi tuntutan tunggakan disediakan."],
     hardshipSummary: (arrears) =>
       `Tunggakan meningkat dua suku tahun berturut-turut, kini ${arrears}, sedangkan PCHI pada atau di bawah had: kes kesempitan hidup.`,
     hardshipIf: [
@@ -337,7 +337,7 @@ export const ms: Dict = {
     intro: "Baca sahaja, terkini dahulu. Entri tidak pernah diubah atau dipadam: pangkalan data sendiri menolak sebarang perubahan.",
     entries: "Entri audit",
     when: "Masa",
-    actor: "Pelaku",
+    actor: "Dilakukan oleh",
     action: "Tindakan",
     detail: "Butiran",
     actions: {

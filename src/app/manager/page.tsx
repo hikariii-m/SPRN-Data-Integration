@@ -44,7 +44,7 @@ export default async function ManagerCentrePage() {
           {t.manager.intro}
         </p>
       </div>
-      <ManagerBoard open={open} decided={decided} canDecide={can(await getRole(), "decide")} lang={lang} />
+      <ManagerBoard key={lang} open={open} decided={decided} canDecide={can(await getRole(), "decide")} lang={lang} />
     </main>
   );
 }

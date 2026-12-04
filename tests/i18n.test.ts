@@ -48,6 +48,20 @@ describe("the two word lists (decision A)", () => {
     expect(Object.values(a)).not.toContain("EMPTY");
   });
 
+  it("carry the same figures and names in every BM sentence as in English", () => {
+    // Each phrase is called with markers; a BM phrase that drops an argument (a quarter, an amount) fails here.
+    const walk = (a: unknown, b: unknown, path: string) => {
+      if (typeof a === "function" && typeof b === "function") {
+        const args = Array.from({ length: a.length }, (_, i) => `§${i}§`);
+        const found = (out: unknown) => args.filter((x) => JSON.stringify(out).includes(x));
+        expect(found(b(...args)), path).toEqual(found(a(...args)));
+      } else if (a && typeof a === "object") {
+        for (const k of Object.keys(a)) walk((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`);
+      }
+    };
+    walk(en, ms, "t");
+  });
+
   it("name every agency request code the database accepts, in both languages", () => {
     for (const agency of Object.keys(AGENCIES) as Agency[]) {
       const codes = AGENCIES[agency].requests.map((r) => r.code).sort();

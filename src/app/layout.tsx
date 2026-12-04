@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const lang = await getLang();
   const t = dict(lang);
-  const alertCount = (await getAlerts(t)).length;
+  const alertCount = (await getAlerts()).length; // only the count is used
   const role = await getRole();
   return (
     <html lang={t.htmlLang}>

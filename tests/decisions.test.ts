@@ -204,6 +204,20 @@ describe("decideAlertAction", () => {
     const again = await decideAlertAction({ ok: false }, data({ alertId: id, decision: "REJECT", comment: "Second thoughts on this." }));
     expect(again.fieldErrors?.form).toMatch(/Already approved by the Housing Manager/);
   });
+
+  it("answers in BM when the screen is in Bahasa Malaysia (ticket 9)", async () => {
+    const { decideAlertAction } = await import("@/app/manager/actions");
+    acting.lang = "ms";
+    try {
+      const id = await alertId("LS2-A-08-14", "RED_TRANSITION");
+      const noComment = await decideAlertAction({ ok: false }, data({ alertId: id, decision: "REJECT", comment: "" }));
+      expect(noComment.fieldErrors?.comment).toBe("Ulasan sekurang-kurangnya 10 aksara diperlukan untuk menolak.");
+      const ok = await decideAlertAction({ ok: false }, data({ alertId: id, decision: "APPROVE", comment: "" }));
+      expect(ok).toEqual({ ok: true, message: "Diluluskan. Disediakan: notis penilaian semula 60 hari, pelan peralihan 6 bulan." });
+    } finally {
+      acting.lang = "en";
+    }
+  });
   it("shows decided alerts with their decision and what was prepared", async () => {
     await approve(await alertId("LS2-A-08-14", "RED_TRANSITION"), "Signed off after the case meeting.");
     const { getAlerts, getDecidedAlerts } = await import("@/lib/records");

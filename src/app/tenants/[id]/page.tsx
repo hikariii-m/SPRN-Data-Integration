@@ -69,6 +69,7 @@ export default async function TenantDossierPage({ params }: { params: Promise<{ 
         </div>
         {can(role, "refer") ? (
           <DossierActions
+            key={lang} // a switch of language clears messages shown in the old one
             unitId={seed.id}
             tenantName={seed.name}
             unit={seed.unit}
