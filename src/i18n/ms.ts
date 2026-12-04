@@ -337,7 +337,7 @@ export const ms: Dict = {
     intro: "Baca sahaja, terkini dahulu. Entri tidak pernah diubah atau dipadam: pangkalan data sendiri menolak sebarang perubahan.",
     entries: "Entri audit",
     when: "Masa",
-    actor: "Dilakukan oleh",
+    actor: "Dilaksanakan oleh:",
     action: "Tindakan",
     detail: "Butiran",
     actions: {
