@@ -134,7 +134,7 @@ describe("submitOverrideAction", () => {
     expect(short.fieldErrors?.reason).toMatch(/at least 20/);
     expect(short.values).toEqual({ proposedFlag: "GREEN", reason: "not enough" });
     const ok = await submitOverrideAction(short, data({ ...base, submitKey: randomUUID(), reason: form().reason }));
-    expect(ok).toEqual({ ok: true, message: "Override to Green sent to the Housing Manager for approval." });
+    expect(ok).toEqual({ ok: true, message: "Override to Green requested. It is now in the Manager centre, waiting for the Housing Manager." });
     const second = await submitOverrideAction({ ok: false }, data({ ...base, submitKey: randomUUID(), reason: form().reason }));
     expect(second.fieldErrors?.form).toMatch(/already waiting/);
   });

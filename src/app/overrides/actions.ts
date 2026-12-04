@@ -44,7 +44,7 @@ export async function submitOverrideAction(prev: OverrideFormState, data: FormDa
     switch (result.status) {
       case "submitted":
         revalidatePath("/", "layout"); // dossier, Manager centre and its badge, audit log
-        return { ok: true, message: `Override to ${FLAGS[result.proposedFlag].label} sent to the Housing Manager for approval.` };
+        return { ok: true, message: `Override to ${FLAGS[result.proposedFlag].label} requested. It is now in the Manager centre, waiting for the Housing Manager.` };
       case "already_pending":
         revalidatePath(`/tenants/${parsed.data.unitId}`); // show the pending one instead of the button
         return { ok: false, fieldErrors: { form: "An override for this tenant is already waiting for the Housing Manager." }, ...keep };
