@@ -20,6 +20,8 @@ import { decisionForm } from "@/lib/decisions";
 
 const state: { db: Db | null; client: PGlite | null } = { db: null, client: null };
 vi.mock("@/db/client", () => ({ getDb: () => state.db }));
+const acting = vi.hoisted(() => ({ role: "MANAGER" as "OFFICER" | "MANAGER" }));
+vi.mock("@/lib/session", () => ({ getRole: async () => acting.role }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), cache: <T,>(fn: T) => fn }));
 
@@ -40,8 +42,8 @@ afterAll(async () => {
 
 const q = async <T>(sql: string, params: unknown[] = []) => (await state.client!.query<T>(sql, params)).rows;
 const alertId = async (unit: string, kind: string) => (await loadOpenAlerts(state.db!)).find((a) => a.unitCode === unit && a.kind === kind)!.id;
-const approve = async (id: string, comment = "") => decideAlert(state.db!, { alertId: id, decision: "APPROVE", comment });
-const reject = async (id: string, comment: string) => decideAlert(state.db!, { alertId: id, decision: "REJECT", comment });
+const approve = async (id: string, comment = "") => decideAlert(state.db!, { alertId: id, decision: "APPROVE", comment }, "MANAGER");
+const reject = async (id: string, comment: string) => decideAlert(state.db!, { alertId: id, decision: "REJECT", comment }, "MANAGER");
 const requestOverride = (over: Record<string, string> = {}) =>
   submitOverride(state.db!, {
     unitId: "ls2-b-05-09",
@@ -262,5 +264,39 @@ describe("review follow-ups", () => {
     const { getDecidedAlerts } = await import("@/lib/records");
     const [d] = await getDecidedAlerts();
     expect(d.summary).toMatch(/arrears now 9 months/); // the 2026-Q4 figures, not 2027-Q1's zero
+  });
+});
+
+describe("decisions are the Housing Manager's (ticket 8)", () => {
+  const data = (f: Record<string, string>) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(f)) fd.append(k, v);
+    return fd;
+  };
+  it("refuses the Officer (e.g. an old Manager tab after switching), saves nothing, no audit entry", async () => {
+    const { decideAlertAction } = await import("@/app/manager/actions");
+    const id = await alertId("LS2-A-08-14", "RED_TRANSITION");
+    const auditBefore = (await q<{ n: number }>("SELECT count(*)::int AS n FROM audit_log"))[0].n;
+    acting.role = "OFFICER";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const r = await decideAlertAction({ ok: false }, data({ alertId: id, decision: "APPROVE", comment: "" }));
+      expect(r.fieldErrors?.form).toBe("Switch to the Housing Manager to decide this. Nothing was saved.");
+      expect(warn).toHaveBeenCalledWith("[decision] refused: acting as OFFICER");
+      const [a] = await q<{ status: string }>("SELECT status FROM manager_alerts WHERE id = $1", [id]);
+      expect(a.status).toBe("OPEN");
+      expect((await q<{ n: number }>("SELECT count(*)::int AS n FROM audit_log"))[0].n).toBe(auditBefore);
+    } finally {
+      acting.role = "MANAGER";
+      warn.mockRestore();
+    }
+  });
+  it("records the role the server checked", async () => {
+    const { decideAlertAction } = await import("@/app/manager/actions");
+    const id = await alertId("LS2-A-08-14", "RED_TRANSITION");
+    await decideAlertAction({ ok: false }, data({ alertId: id, decision: "REJECT", comment: "Tenant is appealing the income figure." }));
+    const [a] = await q<{ decided_role: string }>("SELECT decided_role FROM manager_alerts WHERE id = $1", [id]);
+    const [e] = await q<{ actor_role: string }>("SELECT actor_role FROM audit_log WHERE entity_id = $1 AND action = 'ALERT_REJECTED'", [id]);
+    expect([a.decided_role, e.actor_role]).toEqual(["MANAGER", "MANAGER"]);
   });
 });

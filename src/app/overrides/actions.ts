@@ -2,9 +2,11 @@
 
 // The override form's server action. Checked again here (Zod); the override,
 // its Manager alert and the audit entry are saved together. The engine's result
-// is never changed. Until ticket 8 the requester is always the Officer.
+// is never changed. Only the Officer may request (checked here, ticket 8).
 
 import { revalidatePath } from "next/cache";
+import { can, wrongRoleMessage } from "@/lib/roles";
+import { getRole } from "@/lib/session";
 import { getDb } from "@/db/client";
 import { describeError } from "@/db/connect";
 import { submitOverride } from "@/db/overrides";
@@ -21,6 +23,11 @@ export async function submitOverrideAction(prev: OverrideFormState, data: FormDa
     reason: text("reason"),
   };
   const keep = { values: { proposedFlag: raw.proposedFlag.slice(0, 10), reason: raw.reason.slice(0, 2000) }, attempt: (prev.attempt ?? 0) + 1 };
+  const role = await getRole();
+  if (!can(role, "override")) {
+    console.warn(`[override] refused: acting as ${role}`); // nothing changed, so no audit entry (ticket 8, D)
+    return { ok: false, fieldErrors: { form: wrongRoleMessage("override") }, ...keep };
+  }
   const parsed = overrideForm.safeParse(raw);
   if (!parsed.success) {
     const fieldErrors: OverrideFormState["fieldErrors"] = {};
@@ -37,7 +44,7 @@ export async function submitOverrideAction(prev: OverrideFormState, data: FormDa
     switch (result.status) {
       case "submitted":
         revalidatePath("/", "layout"); // dossier, Manager centre and its badge, audit log
-        return { ok: true, message: `Override to ${FLAGS[result.proposedFlag].label} sent to the Housing Manager for approval.` };
+        return { ok: true, message: `Override to ${FLAGS[result.proposedFlag].label} requested. Waiting for the Housing Manager.` };
       case "already_pending":
         revalidatePath(`/tenants/${parsed.data.unitId}`); // show the pending one instead of the button
         return { ok: false, fieldErrors: { form: "An override for this tenant is already waiting for the Housing Manager." }, ...keep };

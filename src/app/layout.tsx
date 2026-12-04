@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NavLinks } from "@/components/NavLinks";
+import { RoleSwitch } from "@/components/RoleSwitch";
 import { PILOT_SITE } from "@/data/seed";
 import { getAlerts } from "@/lib/records";
+import { getRole } from "@/lib/session";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,6 +18,7 @@ export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const alertCount = (await getAlerts()).length;
+  const role = await getRole();
   return (
     <html lang="en">
       <head>
@@ -28,7 +31,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="min-h-screen font-sans antialiased">
         <div className="bg-flag-yellow-bg px-4 py-1.5 text-center text-xs text-flag-yellow-fg">
-          Prototype with synthetic data only. No real tenant data or MyKAD numbers. Everything you do here is saved and audited.
+          Prototype with synthetic data only. No real tenant data or MyKAD numbers. Everything you do here is saved and audited. The role switch shows who is acting; it is not a sign-in.
         </div>
         <header className="bg-navy text-white">
           <div className="mx-auto flex min-h-16 max-w-[1360px] flex-wrap items-center gap-4 px-4 py-2 sm:px-8">
@@ -40,6 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </span>
             </Link>
             <NavLinks alertCount={alertCount} />
+            <RoleSwitch role={role} />
           </div>
         </header>
         {children}

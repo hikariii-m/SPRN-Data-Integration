@@ -17,6 +17,7 @@ const NOTICES: Record<string, SyncNotice> = {
   },
   already_synced: { tone: INFO, text: (q, at) => `Another sync of ${q ?? "this quarter"} finished first (${at ?? "just now"}). Nothing was changed twice.` },
   incomplete: { tone: WARN, text: () => "Sync not run: agency data for the next quarter is missing for some units. Nothing was saved." },
+  wrong_role: { tone: WARN, text: () => "Switch to the Officer to run the sync. Nothing was saved." },
   error: { tone: WARN, text: () => "The sync could not be completed and nothing was saved. Please try again; if it keeps failing, tell the system owner." },
 };
 

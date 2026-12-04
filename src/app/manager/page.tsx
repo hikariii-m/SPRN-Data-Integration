@@ -3,6 +3,9 @@ import { formatSen } from "@/lib/flags";
 import { describeReasons } from "@/lib/reasons";
 import { getAlerts, getDecidedAlerts, getRecords } from "@/lib/records";
 import type { ManagerAlert } from "@/types/sprn";
+import { overrideWarning } from "@/lib/overrideWarning";
+import { can } from "@/lib/roles";
+import { getRole } from "@/lib/session";
 
 export const metadata = { title: "Manager centre · SPRN" };
 
@@ -22,6 +25,7 @@ export default async function ManagerCentrePage() {
       history: r.history.slice(Math.max(0, at - 1), at + 1).map((h) => ({ quarter: h.quarter, pchiSen: h.pchiSen, flag: h.flag })),
       quartersOverLimit: snap.quartersOverLimit,
       arrears: snap.input.arrearsMonths ? `${formatSen(snap.input.arrearsSen)} · ${snap.input.arrearsMonths} months` : "None",
+      overrideWarning: overrideWarning(a, r.display, snap, r.current.quarter),
     }];
   });
   const open = toBoard(await getAlerts());
@@ -35,7 +39,7 @@ export default async function ManagerCentrePage() {
           Cases that need the Housing Manager&apos;s sign-off. Every decision is recorded in the audit log.
         </p>
       </div>
-      <ManagerBoard open={open} decided={decided} />
+      <ManagerBoard open={open} decided={decided} canDecide={can(await getRole(), "decide")} />
     </main>
   );
 }

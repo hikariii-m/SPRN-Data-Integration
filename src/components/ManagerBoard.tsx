@@ -10,6 +10,8 @@ import { FLAGS, formatSen } from "@/lib/flags";
 import type { FlagStatus, ManagerAlert } from "@/types/sprn";
 
 export interface BoardAlert extends ManagerAlert {
+  /** Set when an approved override shows this tenant with another flag (ticket 8, decision C). */
+  overrideWarning?: string;
   flag: FlagStatus;
   reasons: string[];
   history: { quarter: string; pchiSen: number; flag: FlagStatus }[];
@@ -24,9 +26,7 @@ const KIND_LABEL = {
 } as const;
 
 /** Open and decided alerts come from the database; a decision is saved on the server (ticket 7). */
-export function ManagerBoard({ open, decided }: { open: BoardAlert[]; decided: BoardAlert[] }) {
-  // Display-only until ticket 8, which checks the role on the server.
-  const [role, setRole] = useState<"MANAGER" | "OFFICER">("MANAGER");
+export function ManagerBoard({ open, decided, canDecide }: { open: BoardAlert[]; decided: BoardAlert[]; canDecide: boolean }) {
   const [tab, setTab] = useState<"OPEN" | "DECIDED">("OPEN");
   const [selectedId, setSelectedId] = useState<string | null>(open[0]?.id ?? null);
   // A decided alert leaves the Open list at once, so its confirmation is kept here, not on its card.
@@ -52,13 +52,7 @@ export function ManagerBoard({ open, decided }: { open: BoardAlert[]; decided: B
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-2 text-sm text-muted">
-          Viewing as
-          <select value={role} onChange={(e) => setRole(e.target.value as "MANAGER" | "OFFICER")} className="h-9 rounded-md border border-[#c9d3dc] bg-white px-2 text-sm text-ink">
-            <option value="MANAGER">Housing Manager</option>
-            <option value="OFFICER">Officer (read-only)</option>
-          </select>
-        </label>
+        {!canDecide && <span className="text-sm text-muted">Read-only: switch to the Housing Manager in the header to decide.</span>}
       </div>
 
       {confirmation && (
@@ -101,7 +95,7 @@ export function ManagerBoard({ open, decided }: { open: BoardAlert[]; decided: B
         </section>
 
         {selected && (
-          <ApprovalDetail key={selected.id} alert={selected} canDecide={role === "MANAGER"} onDecided={(m) => setConfirmation(`${selected.title}: ${m}`)} />
+          <ApprovalDetail key={selected.id} alert={selected} canDecide={canDecide} onDecided={(m) => setConfirmation(`${selected.title}: ${m}`)} />
         )}
       </div>
     </div>
@@ -160,6 +154,10 @@ function ApprovalDetail({ alert, canDecide, onDecided }: { alert: BoardAlert; ca
           <Stat label="Arrears" value={alert.arrears} />
         </div>
 
+        {alert.overrideWarning && (
+          <p role="note" className="rounded-lg border border-flag-yellow/40 bg-flag-yellow-bg px-3.5 py-2.5 text-sm text-flag-yellow-fg">{alert.overrideWarning}</p>
+        )}
+
         {alert.officerReason && (
           <div>
             <h3 className="mb-1.5 text-[15px] font-semibold">Officer&apos;s reason</h3>
@@ -193,7 +191,7 @@ function ApprovalDetail({ alert, canDecide, onDecided }: { alert: BoardAlert; ca
         ) : state.ok && state.message ? (
           <p role="status" className="rounded-lg bg-teal-soft px-3.5 py-3 text-sm text-teal-dark">{state.message}</p>
         ) : !canDecide ? (
-          <p className="text-sm text-muted">Only the Housing Manager can decide. Switch “Viewing as” to act.</p>
+          <p className="text-sm text-muted">Only the Housing Manager can decide. Switch “Acting as” in the header to act.</p>
         ) : null}
       </div>
 
