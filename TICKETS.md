@@ -28,6 +28,8 @@ different model (Sonnet) → fix → owner merges.
 - Vertical slices, in the order above.
 - Production is migrated only by the manual "Migrate production database" GitHub Action (secret
   `PRODUCTION_DATABASE_URL_UNPOOLED`); it is never seeded.
+- Neon keeps two branches: `main` (production) and `preview` (shared by all previews; guarded against pointing at
+  production).
 
 ## How each ticket is checked (no secret ever enters a chat)
 | Check | Where | Database |
