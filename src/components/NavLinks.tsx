@@ -20,7 +20,7 @@ export function NavLinks({ alertCount, lang }: { alertCount: number; lang: Lang 
     href === "/" ? pathname === "/" || pathname.startsWith("/tenants") : pathname.startsWith(href);
 
   return (
-    <nav aria-label={t.layout.navLabel} className="flex flex-col gap-1">
+    <nav aria-label={t.layout.navLabel} className="flex flex-row flex-wrap gap-1 md:flex-col">
       {LINKS.map(({ href, key, Icon }) => {
         const active = isActive(href);
         return (
@@ -30,8 +30,8 @@ export function NavLinks({ alertCount, lang }: { alertCount: number; lang: Lang 
             aria-current={active ? "page" : undefined}
             className={`flex h-11 items-center gap-3 rounded-[10px] px-3 text-sm no-underline transition-colors ${
               active
-                ? "bg-accent-tint font-semibold text-ink shadow-[inset_3px_0_0_var(--color-kpkt)]"
-                : "text-[#4b5b6a] hover:bg-accent-tint/60"
+                ? "bg-accent-tint font-semibold text-ink shadow-[inset_3px_0_0_var(--color-kpkt-line)]"
+                : "text-ink-soft hover:bg-accent-tint/60"
             }`}
           >
             <Icon className={active ? "text-accent" : "text-muted"} />

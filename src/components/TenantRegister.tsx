@@ -64,7 +64,7 @@ export function TenantRegister({
         </h2>
         <label className="flex flex-col gap-1 text-xs text-muted">
           {t.register.search}
-          <span className="flex h-10 w-60 items-center gap-2 rounded-[10px] border border-accent-border bg-canvas px-3 focus-within:outline focus-within:outline-2 focus-within:outline-accent">
+          <span className="flex h-10 w-60 items-center gap-2 rounded-[10px] border border-accent-border bg-canvas px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
             <SearchIcon className="flex-none text-muted" />
             <input
               type="search"
@@ -113,7 +113,7 @@ export function TenantRegister({
           <tbody>
             {visible.map((r) => (
               <tr key={r.id} className="border-t border-line-soft transition-colors hover:bg-accent-tint/50">
-                <td className="px-6 py-3.5 text-[13px] tabular-nums text-[#4b5b6a]">{r.unit}</td>
+                <td className="whitespace-nowrap px-6 py-3.5 text-[13px] tabular-nums text-ink-soft">{r.unit}</td>
                 <td className="px-3 py-3.5 font-medium">{r.name}</td>
                 <td className="px-3 py-3.5 text-muted">{r.household}</td>
                 <td className="px-3 py-3.5 text-right tabular-nums">{r.pchi}</td>
@@ -124,7 +124,7 @@ export function TenantRegister({
                 <td className="px-3 py-3.5 text-[13px] text-muted">{r.change}</td>
                 <td className="px-6 py-3.5 text-right">
                   <Link href={`/tenants/${r.id}`} className="inline-block px-1 py-2.5 text-[13px] font-semibold text-accent no-underline hover:text-accent-strong">
-                    {t.common.openDossier} →<span className="sr-only">{t.common.forTenant(r.name)}</span>
+                    {t.common.openDossier} <span aria-hidden="true">→</span><span className="sr-only">{t.common.forTenant(r.name)}</span>
                   </Link>
                 </td>
               </tr>

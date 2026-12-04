@@ -14,8 +14,18 @@ import type { FlagStatus } from "@/types/sprn";
 
 const card = "rounded-[18px] border border-line bg-white shadow-card";
 
-/** "2026-Q3" with a non-breaking hyphen, so a narrow card never splits it over two lines. */
-const unbreakable = (quarter: string) => quarter.replace("-", "\u2011");
+/**
+ * A line naming a quarter, e.g. "No change since 2026-Q3". On screen the quarter's hyphen does not break
+ * (a narrow card never splits "2026-" from "Q3"); screen readers, search and copy get the plain text.
+ */
+function Quarterly({ text, quarter }: { text: (quarter: string) => string; quarter: string }) {
+  return (
+    <>
+      <span aria-hidden="true">{text(quarter.replace("-", "\u2011"))}</span>
+      <span className="sr-only">{text(quarter)}</span>
+    </>
+  );
+}
 
 export default async function DashboardPage({
   searchParams,
@@ -113,10 +123,10 @@ export default async function DashboardPage({
               <span className="min-h-8 text-xs text-muted">{t.flags[f].category}</span>
               <span className={`text-xs font-medium ${delta === 0 ? "text-muted" : "text-accent"}`}>
                 {!previousQuarter
-                  ? " "
+                  ? "\u00a0"
                   : delta === 0
-                    ? t.dashboard.noChangeSince(unbreakable(previousQuarter))
-                    : t.dashboard.changeSince(`${delta > 0 ? "+" : "−"}${Math.abs(delta)}`, unbreakable(previousQuarter))}
+                    ? <Quarterly text={(q) => t.dashboard.noChangeSince(q)} quarter={previousQuarter} />
+                    : <Quarterly text={(q) => t.dashboard.changeSince(`${delta > 0 ? "+" : "−"}${Math.abs(delta)}`, q)} quarter={previousQuarter} />}
               </span>
             </Link>
           );
@@ -139,7 +149,7 @@ export default async function DashboardPage({
               </div>
             </div>
           ))}
-          <div className="flex flex-wrap gap-4 text-xs text-[#4b5b6a]">
+          <div className="flex flex-wrap gap-4 text-xs text-ink-soft">
             {FLAG_ORDER.map((f) => (
               <span key={f} className="flex items-center gap-1.5">
                 <span aria-hidden="true" className={`size-2.5 rounded-[3px] ${FLAGS[f].dot}`} />
@@ -156,7 +166,7 @@ export default async function DashboardPage({
         >
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="waiting-title" className="text-[17px] font-semibold">{t.dashboard.waitingTitle}</h2>
-            <Link href="/manager" className="text-[13px] font-medium text-accent no-underline hover:text-accent-strong">{t.dashboard.openCentre}</Link>
+            <Link href="/manager" className="text-[13px] font-medium text-accent no-underline hover:text-accent-strong">{t.dashboard.openCentre} <span aria-hidden="true">→</span></Link>
           </div>
           {alerts.length === 0 && <p className="py-2 text-sm text-muted">{t.dashboard.noWaiting}</p>}
           {alerts.slice(0, 5).map((a) => {

@@ -39,7 +39,6 @@ export const en = {
       "Prototype with synthetic data only: no real tenant data or MyKAD numbers. Everything you do is saved and audited. The role switch shows who is acting; it is not a sign-in.",
     appShort: "SPRN",
     appSub: "Socioeconomic Integration",
-    siteSubtitle: (site: string) => `${site} · Modeled MVP dataset`,
     navLabel: "Main",
     nav: { dashboard: "Dashboard", sync: "Sync results", manager: "Manager centre", audit: "Audit log" },
     actingAs: "Acting as",
@@ -144,7 +143,7 @@ export const en = {
     distributionNote: (units: number) => `Engine results · ${units} units`,
     changedSummary: (n: number) => (n === 0 ? "No tenant changed flag this quarter." : `${plural(n, "tenant", "tenants")} changed flag this quarter.`),
     waitingTitle: "Waiting for the Housing Manager",
-    openCentre: "Open centre →",
+    openCentre: "Open centre",
     noWaiting: "Nothing is waiting. Every case has been decided.",
   },
 

@@ -40,7 +40,6 @@ export const ms: Dict = {
       "Prototaip dengan data sintetik sahaja: tiada data penyewa sebenar atau nombor MyKAD. Semua tindakan disimpan dan diaudit. Suis peranan menunjukkan siapa yang bertindak; ia bukan log masuk.",
     appShort: "SPRN",
     appSub: "Integrasi Sosioekonomi",
-    siteSubtitle: (site) => `${site} · Set data model MVP`,
     navLabel: "Utama",
     nav: { dashboard: "Papan pemuka", sync: "Hasil Kemaskini Data", manager: "Pusat Pengurusan", audit: "Log audit" },
     actingAs: "Bertindak sebagai",
@@ -142,7 +141,7 @@ export const ms: Dict = {
     distributionNote: (units) => `Keputusan enjin · ${units} unit`,
     changedSummary: (n) => (n === 0 ? "Tiada penyewa yang berubah status pada suku tahun ini." : `${n} penyewa berubah status pada suku tahun ini.`),
     waitingTitle: "Menunggu Pengurus Perumahan",
-    openCentre: "Buka Pusat Pengurusan →",
+    openCentre: "Buka Pusat Pengurusan",
     noWaiting: "Tiada kes menunggu. Semua telah diputuskan.",
   },
 

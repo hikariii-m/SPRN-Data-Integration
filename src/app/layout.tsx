@@ -23,14 +23,15 @@ export const dynamic = "force-dynamic";
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const lang = await getLang();
   const t = dict(lang);
-  const alertCount = (await getAlerts()).length; // only the count is used
+  const alertCount = (await getAlerts(t)).length; // cached: the dashboard reads the same list
   const role = await getRole();
   return (
     <html lang={t.htmlLang}>
       {/* data-role sets the accent: Slate Blue for the Officer, Deep Teal for the Housing Manager (globals.css). */}
       <body data-role={role} className="min-h-screen font-sans antialiased">
-        <div className="flex min-h-screen flex-wrap">
-          <aside className="flex max-w-full flex-[1_1_248px] flex-col gap-7 border-r border-dusty/45 bg-white/70 px-4 py-6 backdrop-blur-xl md:max-w-[264px]">
+        <div className="flex min-h-screen flex-wrap md:flex-nowrap">
+          {/* Below tablet width the sidebar sits above the page; from md it stays in view while the page scrolls. */}
+          <aside className="flex w-full flex-col gap-5 border-b border-dusty/45 bg-white/70 px-4 py-5 backdrop-blur-xl md:sticky md:top-0 md:h-screen md:w-64 md:flex-none md:gap-7 md:overflow-y-auto md:border-b-0 md:border-r md:py-6">
             <Link href="/" className="flex items-center gap-3 px-2 text-ink no-underline">
               <span className="flex size-10 items-center justify-center rounded-xl bg-slate-blue text-[13px] font-bold tracking-wide text-white">JPN</span>
               <span className="flex flex-col">
@@ -39,13 +40,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </span>
             </Link>
             <NavLinks alertCount={alertCount} lang={lang} />
-            <div className="mt-auto flex flex-col gap-3 rounded-2xl border border-accent-border bg-accent-tint/80 p-4">
+            <div className="flex flex-col gap-3 rounded-2xl border border-accent-border bg-accent-tint/80 p-4 md:mt-auto">
               <RoleSwitch role={role} lang={lang} />
               <LangSwitch lang={lang} />
               <p className="text-[11px] leading-relaxed text-muted">{t.layout.prototypeNote}</p>
             </div>
           </aside>
-          <div className="relative isolate min-w-0 flex-[999_1_560px]">
+          <div className="relative isolate min-w-0 flex-1">
             <Skyline />
             {children}
           </div>
