@@ -10,7 +10,9 @@ export async function seed(): Promise<void> {
   assertSeedAllowed();
   const pool = createOwnerPool(directDatabaseUrl());
   try {
-    const r = await seedDatabase(drizzleFor(pool), TENANTS, PAST_AUDIT, SEEDED_SYNCS);
+    // The production demo workflow sets SEED_REQUIRE_EMPTY=1: all of the demo data or none of it.
+    const requireEmpty = process.env.SEED_REQUIRE_EMPTY === "1";
+    const r = await seedDatabase(drizzleFor(pool), TENANTS, PAST_AUDIT, SEEDED_SYNCS, { requireEmpty });
     console.log(
       `[seed] inserted ${r.tenants} tenants, ${r.quarterInputs} quarter inputs, ${r.snapshots} snapshots, ${r.auditEntries} audit entries (0 = already seeded)`,
     );

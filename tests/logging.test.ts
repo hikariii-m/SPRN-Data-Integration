@@ -27,7 +27,7 @@ describe("page reads (decision A)", () => {
       state.fail = drizzleError();
       const thrown = (await getAuditLog().then(() => null, (e: unknown) => e)) as Error;
       expect(thrown).toBeInstanceOf(Error);
-      expect(thrown.message).toBe("Database read failed (audit log).");
+      expect(thrown.message).toBe("Page data could not be read (audit log).");
       expect(thrown.cause).toBeUndefined();
       expect(logged.join("\n")).toMatch(/\[read\] audit log failed: .*code=42P01/);
       for (const text of [logged.join("\n"), thrown.message, String(thrown.stack)]) {
@@ -38,5 +38,16 @@ describe("page reads (decision A)", () => {
       state.fail = null;
       spy.mockRestore();
     }
+  });
+});
+
+describe("every page read goes through safeRead", () => {
+  it("records.ts calls no database loader outside safeRead", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/lib/records.ts", "utf8");
+    const calls = src.match(/load[A-Za-z]+\(getDb\(\)/g) ?? [];
+    const wrapped = src.match(/safeRead\("[^"]+", \(\) => load[A-Za-z]+\(getDb\(\)/g) ?? [];
+    expect(calls.length).toBeGreaterThan(0);
+    expect(wrapped.length).toBe(calls.length);
   });
 });

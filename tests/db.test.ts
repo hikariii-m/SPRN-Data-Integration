@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { TENANTS } from "@/data/seed";
+import { PAST_AUDIT, SEEDED_SYNCS, TENANTS } from "@/data/seed";
 import { directDatabaseUrl, type Db } from "@/db/connect";
 import * as schema from "@/db/schema";
 import { assertSeedAllowed, leaseStartToDate, ringgitToSen, seedDatabase, toSeedRows } from "@/db/seed";
@@ -88,6 +88,23 @@ describe("seed", () => {
     expect(() => assertSeedAllowed({ VERCEL_ENV: "development" })).toThrow();
     expect(() => assertSeedAllowed({ VERCEL_ENV: "preview" })).not.toThrow();
     expect(() => assertSeedAllowed({ ALLOW_SEED: "1" })).not.toThrow();
+  });
+
+  it("with requireEmpty (the production demo seed), seeds all or nothing", async () => {
+    const fresh = new PGlite();
+    try {
+      const pg = drizzle(fresh, { schema });
+      await migrate(pg, { migrationsFolder: "drizzle" });
+      const freshDb = pg as unknown as Db;
+      const first = await seedDatabase(freshDb, TENANTS, PAST_AUDIT, SEEDED_SYNCS, { requireEmpty: true });
+      expect(first.tenants).toBe(TENANTS.length);
+      expect(first.auditEntries).toBe(PAST_AUDIT.length);
+      await expect(seedDatabase(freshDb, TENANTS, PAST_AUDIT, SEEDED_SYNCS, { requireEmpty: true })).rejects.toThrow(
+        /already has data \(units, quarter_inputs, sync_runs, flag_snapshots, audit_log\)/,
+      );
+    } finally {
+      await fresh.close();
+    }
   });
 });
 

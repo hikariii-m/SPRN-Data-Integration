@@ -32,7 +32,7 @@ export async function safeRead<T>(label: string, read: () => Promise<T>): Promis
     return await read();
   } catch (err) {
     console.error(`[read] ${label} failed:`, describeError(err));
-    throw new Error(`Database read failed (${label}).`);
+    throw new Error(`Page data could not be read (${label}).`);
   }
 }
 

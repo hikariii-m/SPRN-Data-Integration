@@ -99,15 +99,27 @@ export function assertSeedAllowed(env: Env = process.env): void {
  * Loads the demo data in one transaction. Each part is skipped if its table
  * already has rows, so a preview rebuild after a new migration adds only what
  * is new (e.g. the audit entries on a branch seeded before ticket 2).
+ * With `requireEmpty` (the production demo seed, ticket 10) it refuses, and
+ * changes nothing, unless every table it writes is empty: all or nothing.
  */
 export async function seedDatabase(
   db: Db,
   seeds: TenantSeed[],
   pastAudit: SeedAuditEntry[] = [],
   syncs: readonly { quarter: string; at: string }[] = [],
+  options: { requireEmpty?: boolean } = {},
 ): Promise<{ tenants: number; quarterInputs: number; snapshots: number; auditEntries: number }> {
   const rows = seeds.map(toSeedRows);
   return db.transaction(async (tx) => {
+    if (options.requireEmpty) {
+      const tables = { units, quarter_inputs: quarterInputs, sync_runs: syncRuns, flag_snapshots: flagSnapshots, audit_log: auditLog };
+      const filled: string[] = [];
+      for (const [name, table] of Object.entries(tables)) {
+        const [{ n }] = await tx.select({ n: count() }).from(table);
+        if (n > 0) filled.push(name);
+      }
+      if (filled.length) throw new Error(`Refusing to seed: the database already has data (${filled.join(", ")}). Nothing was changed.`);
+    }
     let tenantCount = 0;
     const [{ n: unitCount }] = await tx.select({ n: count() }).from(units);
     if (unitCount === 0) {

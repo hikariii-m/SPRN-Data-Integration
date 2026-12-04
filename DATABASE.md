@@ -168,7 +168,10 @@ The seed loads 12 made-up tenants, their 2026-Q1 to Q4 agency inputs, **sync run
 In the demo, Nurul presses Sync and the server computes Q4 live, so tenants visibly change flag.
 Running the demo again = reset the Neon branch and reseed. A Vercel production build never seeds. Production got the
 same demo data once, through the owner-run "Seed production with demo data" GitHub Action (ticket 10, decision E);
-it adds nothing if units exist, and production is never reset (the demo's Q4 sync can run there once).
+it refuses, and changes nothing, unless every seeded table is empty (all or nothing), and production is never reset
+(the demo's Q4 sync can run there once). The seeded history (5 earlier audit entries, Q1 to Q3 sync runs) is permanent
+in production: the audit log cannot be edited or deleted. Rehearse future migrations on a branch with the same seed
+(the shared `preview` branch has it).
 The seed source (`src/data/seed.ts`) is written in whole ringgit and ages; the seed converts them to sen and
 `birth_year` (2026 − age) on insert, and does nothing if units already exist.
 

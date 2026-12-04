@@ -1,7 +1,11 @@
 # SMOKE: the book's smoke test (4.12), adapted to this MVP
 
-Run after every production deploy, and before a demo. Production: <https://dataintegration-kor20.vercel.app>.
-Preview (shared `preview` branch, demo data): `https://dataintegration-git-<branch>-kor20.vercel.app`.
+Production: <https://dataintegration-kor20.vercel.app>. Preview (shared `preview` branch, demo data):
+`https://dataintegration-git-<branch>-kor20.vercel.app`.
+
+**When to run what.** After every production deploy, run checks **1, 2, 5 and 6**: they change nothing. Checks **3 and
+4** use up demo data (the Q4 sync runs once, and decided alerts stay decided), so run them on a **preview**, and on
+production **only once**, for the real demonstration. The links below point at production; for a preview, swap the address.
 
 The book's checks 2 to 4 assume sign-in, private orders and a money path. The MVP has none of those (BRIEF: sign-in is
 Out, and no money is collected), so each is replaced by the nearest check that matters here, as noted.
