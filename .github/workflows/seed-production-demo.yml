@@ -1,0 +1,53 @@
+name: Seed production with demo data
+
+# Run by hand only (Actions tab → "Seed production with demo data" → Run
+# workflow), once, after "Migrate production database". Loads the 12 made-up
+# demo tenants (src/data/seed.ts: synthetic names, masked SYN- IC references,
+# no real data; house rule 6) so the live site can be demonstrated.
+# The owner approved this one-off seed in chat (ticket 10, decision E; house rule 8).
+#
+# The seed adds nothing if units already exist, so a second run changes nothing.
+# Uses the same secret and "production" environment (required reviewer) as the
+# migration workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "seed production demo" to confirm'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate-production
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Check confirmation
+        if: ${{ github.event.inputs.confirm != 'seed production demo' }}
+        run: |
+          echo "Confirmation text did not match; nothing was run."
+          exit 1
+      - name: Refuse anything but main
+        if: ${{ github.ref != 'refs/heads/main' }}
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          echo "Run this from main only (got $REF)."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Seed the synthetic demo tenants
+        run: npm run db:seed
+        env:
+          ALLOW_SEED: "1"
+          DATABASE_URL_UNPOOLED: ${{ secrets.PRODUCTION_DATABASE_URL_UNPOOLED }}

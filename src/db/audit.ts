@@ -17,7 +17,7 @@ export function writeAudit(db: Db, input: AuditInput): Promise<{ id: number }> {
 
 /**
  * SEED ONLY: loads an earlier entry with its original time. Owner role, demo
- * branches only (the seed refuses production). Never call from app code.
+ * branches, or production once through the owner-run demo seed Action. Never call from app code.
  */
 export function insertSeedAudit(db: Db, input: AuditInput, at: Date): Promise<{ id: number }> {
   return insertAudit(db, input, at);

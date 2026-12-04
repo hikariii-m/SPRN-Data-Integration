@@ -1,7 +1,8 @@
 # SPRN Socioeconomic Data Integration Module (MVP)
 
 Tenancy monitoring and allocation integrity for JPN-managed PPR, piloted on a
-modeled dataset for PPR Lembah Subang 2. See `BRIEF.md` and `architecture.md`.
+modeled dataset for PPR Lembah Subang 2. See `BRIEF.md` and `architecture.md`; security checks in `SECURITY.md`,
+the smoke test in `SMOKE.md`.
 
 > **Prototype status.** Every tenant, name, IC reference and figure is synthetic.
 > Everything shown is read from the database except override requests, which are
@@ -50,13 +51,13 @@ Database scripts:
 | :--- | :--- |
 | `npm run db:generate` | Generates a migration in `drizzle/` from `src/db/schema.ts` (never `drizzle-kit push`) |
 | `npm run db:migrate` | Applies migrations to `DATABASE_URL_UNPOOLED` |
-| `npm run db:seed` | Loads the 12 synthetic tenants; refuses production, needs `ALLOW_SEED=1` outside a Vercel preview |
+| `npm run db:seed` | Loads the 12 synthetic tenants; refuses a Vercel production build, needs `ALLOW_SEED=1` outside a Vercel preview |
 
 ## Neon branches (kept to two)
 
 Neon's free plan allows only a few branches, so the project uses exactly two:
 
-- `main`: **production**. Migrated only by the "Migrate production database" GitHub Action; never seeded.
+- `main`: **production**. Migrated only by the "Migrate production database" GitHub Action; seeded with the synthetic demo data once, by the "Seed production with demo data" Action.
 - `preview`: shared by **every** Vercel preview deployment. Its build migrates and seeds it
   (`scripts/preview-db.ts`), and refuses if a preview ever points at production (`PRODUCTION_DB_HOST`). Previews read only
   `PREVIEW_DATABASE_URL_UNPOOLED`: the integration's own `DATABASE_URL_UNPOOLED` covers Preview too and points at production.

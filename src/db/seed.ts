@@ -1,6 +1,7 @@
 // Loads the 12 synthetic tenants (src/data/seed.ts) into units, tenants and
 // household_members, and the earlier audit entries into audit_log. Converts ringgit to integer sen and ages to birth years.
-// Never runs against production (DATABASE.md, "Seed and demo").
+// Never runs in a Vercel production build. Production gets the demo data only
+// through the owner-run "Seed production with demo data" GitHub Action (ticket 10, E).
 
 import { count, eq } from "drizzle-orm";
 import { AGE_REFERENCE_YEAR, type SeedAuditEntry } from "@/data/seed";
@@ -83,9 +84,9 @@ export function snapshotRow(s: SnapshotValues, tenantId: string, syncRunId: stri
 }
 
 /**
- * Throws unless seeding is clearly allowed: a Vercel preview, or a person
- * running it by hand against a Neon branch with ALLOW_SEED=1. Production is
- * always refused, even with ALLOW_SEED.
+ * Throws unless seeding is clearly allowed: a Vercel preview, or a deliberate
+ * run with ALLOW_SEED=1 (by hand against a Neon branch, or the owner-run
+ * production demo workflow). A Vercel production build is always refused.
  */
 export function assertSeedAllowed(env: Env = process.env): void {
   if (env.VERCEL_ENV === "production") throw new Error("Refusing to seed: VERCEL_ENV is production.");
