@@ -14,8 +14,9 @@ import { loadReferrals, type StoredReferral } from "@/db/referrals";
 import { loadAlertsForQuarter, loadDecidedAlerts, loadOpenAlerts, loadSyncInfo, type StoredAlert } from "@/db/syncInfo";
 import { getDb } from "@/db/client";
 import { loadTenantData } from "@/db/tenants";
-import { ACTOR_LABEL, describeAudit, formatAuditTime, PREPARED_LABEL, type ActorRole } from "@/lib/audit";
-import { FLAGS, FLAG_ORDER, formatSen } from "@/lib/flags";
+import { en, type Dict } from "@/i18n/en";
+import { describeAudit, formatAuditTime, type ActorRole } from "@/lib/audit";
+import { FLAG_ORDER, formatSen } from "@/lib/flags";
 import { buildHistory } from "@/lib/history";
 import type { AuditEntry, FlagStatus, ManagerAlert, TenantRecord } from "@/types/sprn";
 
@@ -74,19 +75,25 @@ export async function getTransitions() {
     .map((r) => ({ record: r, from: r.previous!.flag, to: r.current.flag }));
 }
 
-function toAlert(row: StoredAlert, r: TenantRecord): ManagerAlert {
+function toAlert(row: StoredAlert, r: TenantRecord, t: Dict): ManagerAlert {
   // The alert describes the result of its own quarter (it may be older than the latest).
   const snap = r.history.find((h) => h.quarter === row.quarter) ?? r.current;
+  const flag = (f: FlagStatus) => t.flags[f].label;
   const base = {
     id: row.id,
     decision: row.decision
-      ? { status: row.decision.status, decidedAt: formatAuditTime(row.decision.decidedAt), comment: row.decision.comment, prepared: row.decision.prepared.map((k) => PREPARED_LABEL[k]) }
+      ? {
+          status: row.decision.status,
+          decidedAt: formatAuditTime(row.decision.decidedAt, t),
+          comment: row.decision.comment,
+          prepared: row.decision.prepared.map((k) => t.prepared[k]),
+        }
       : undefined,
     tenantId: r.tenant.id,
     kind: row.kind,
     quarter: row.quarter,
     priority: "HIGH" as const,
-    createdAt: formatAuditTime(row.createdAt),
+    createdAt: formatAuditTime(row.createdAt, t),
     title: `${r.tenant.name} · ${r.tenant.unit}`,
   };
   if (row.kind === "OVERRIDE_APPROVAL" && row.override) {
@@ -94,81 +101,59 @@ function toAlert(row: StoredAlert, r: TenantRecord): ManagerAlert {
     return {
       ...base,
       priority: "MEDIUM",
-      summary: `Officer proposes ${FLAGS[proposedFlag].label} over the engine's ${FLAGS[engineFlag].label} (${row.quarter} result).`,
-      ifApproved: [
-        `The displayed flag becomes ${FLAGS[proposedFlag].label}; the engine result stays on record.`,
-        "The override is re-checked at the next quarterly sync.",
-      ],
+      summary: t.alerts.overrideSummary(flag(proposedFlag), flag(engineFlag), row.quarter),
+      ifApproved: t.alerts.overrideIf(flag(proposedFlag)),
       proposedFlag,
       officerReason: reason,
     };
   }
   if (row.kind === "RED_TRANSITION") {
-    return {
-      ...base,
-      summary: `Over the limit ${snap.quartersOverLimit} quarters in a row with no arrears (${row.quarter}). Sign-off needed for the 60-day notice.`,
-      ifApproved: [
-        "A 60-day reassessment notice is prepared for the tenant.",
-        "A 6-month transition plan starts.",
-        "A referral to PR1MA / KPKT Rent-to-Own is opened.",
-      ],
-    };
+    return { ...base, summary: t.alerts.redSummary(snap.quartersOverLimit, row.quarter), ifApproved: t.alerts.redIf };
   }
-  const arrears = `${snap.input.arrearsMonths} months (${formatSen(snap.input.arrearsSen)})`;
+  const arrears = t.alerts.arrears(snap.input.arrearsMonths, formatSen(snap.input.arrearsSen));
   if (snap.flag === "PURPLE") {
-    return {
-      ...base,
-      summary: `Purple: arrears now ${arrears} while PCHI is above the limit.`,
-      ifApproved: ["The verified ability-to-pay dossier goes to JPN Finance / Legal.", "A formal debt recovery notice is prepared."],
-    };
+    return { ...base, summary: t.alerts.purpleSummary(arrears), ifApproved: t.alerts.purpleIf };
   }
-  return {
-    ...base,
-    summary: `Arrears rising two quarters running, now ${arrears}, while PCHI is at or below the limit: a hardship case.`,
-    ifApproved: [
-      "A recovery case is prepared for JPN Finance / Legal, marked as hardship.",
-      "The welfare route (eKasih / JKM) stays the first response.",
-    ],
-  };
+  return { ...base, summary: t.alerts.hardshipSummary(arrears), ifApproved: t.alerts.hardshipIf };
 }
 
 /** The alerts a given sync raised, whatever has happened to them since. */
-export async function getSyncAlerts(quarter: string): Promise<ManagerAlert[]> {
+export async function getSyncAlerts(quarter: string, t: Dict = en): Promise<ManagerAlert[]> {
   const byId = new Map((await getRecords()).map((r) => [r.tenant.id, r]));
   return (await loadAlertsForQuarter(getDb(), quarter)).flatMap((row) => {
     const r = byId.get(row.unitCode.toLowerCase());
-    return r ? [toAlert(row, r)] : [];
+    return r ? [toAlert(row, r, t)] : [];
   });
 }
 
 /** Decided alerts, most recently decided first (the Manager centre's Decided tab). */
-export async function getDecidedAlerts(): Promise<ManagerAlert[]> {
+export async function getDecidedAlerts(t: Dict = en): Promise<ManagerAlert[]> {
   const byId = new Map((await getRecords()).map((r) => [r.tenant.id, r]));
   return (await loadDecidedAlerts(getDb())).flatMap((row) => {
     const r = byId.get(row.unitCode.toLowerCase());
-    return r ? [toAlert(row, r)] : [];
+    return r ? [toAlert(row, r, t)] : [];
   });
 }
 
-export async function getAlerts(): Promise<ManagerAlert[]> {
+export async function getAlerts(t: Dict = en): Promise<ManagerAlert[]> {
   const records = await getRecords();
   const byId = new Map(records.map((r) => [r.tenant.id, r]));
   const alerts: ManagerAlert[] = [];
   for (const row of await loadOpenAlerts(getDb())) {
     const r = byId.get(row.unitCode.toLowerCase());
-    if (r) alerts.push(toAlert(row, r));
+    if (r) alerts.push(toAlert(row, r, t));
   }
   return alerts;
 }
 
-function toEntry(r: AuditRow): AuditEntry {
+function toEntry(r: AuditRow, t: Dict): AuditEntry {
   return {
     id: `db-${r.id}`,
-    at: formatAuditTime(r.at),
-    actor: ACTOR_LABEL[r.actorRole as ActorRole] ?? r.actorRole,
+    at: formatAuditTime(r.at, t),
+    actor: Object.hasOwn(t.roles, r.actorRole) ? t.roles[r.actorRole as ActorRole] : r.actorRole,
     action: r.action,
     tenantId: r.unitCode?.toLowerCase(),
-    detail: describeAudit(r.action, r.detail),
+    detail: describeAudit(r.action, r.detail, t),
   };
 }
 
@@ -184,11 +169,11 @@ export async function getReferrals(id: string): Promise<StoredReferral[]> {
   return loadReferrals(getDb(), id.toUpperCase());
 }
 
-export async function getAuditLog(): Promise<AuditEntry[]> {
-  return (await loadAuditLog(getDb())).map(toEntry);
+export async function getAuditLog(t: Dict = en): Promise<AuditEntry[]> {
+  return (await loadAuditLog(getDb())).map((r) => toEntry(r, t));
 }
 
-export async function getAuditForTenant(id: string): Promise<AuditEntry[]> {
+export async function getAuditForTenant(id: string, t: Dict = en): Promise<AuditEntry[]> {
   if (!UNIT_ID.test(id)) return [];
-  return (await loadAuditLog(getDb(), { unitCode: id.toUpperCase() })).map(toEntry);
+  return (await loadAuditLog(getDb(), { unitCode: id.toUpperCase() })).map((r) => toEntry(r, t));
 }

@@ -2,8 +2,10 @@
 
 import { useFormStatus } from "react-dom";
 import { runSyncAction } from "@/app/sync/actions";
+import { dict, type Lang } from "@/i18n";
 
-function Submit() {
+function Submit({ lang }: { lang: Lang }) {
+  const t = dict(lang);
   const { pending } = useFormStatus();
   return (
     <button
@@ -16,16 +18,16 @@ function Submit() {
         <path d="M20 11a8 8 0 0 0-14.9-4M4 13a8 8 0 0 0 14.9 4" />
         <path d="M4 4v4h4M20 20v-4h-4" />
       </svg>
-      {pending ? "Syncing…" : "Run Quarterly MyGDX Sync"}
+      {pending ? t.syncButton.pending : t.syncButton.idle}
     </button>
   );
 }
 
 /** Posts to the server; a second click while it runs is disabled here and refused by the database anyway. */
-export function SyncButton() {
+export function SyncButton({ lang }: { lang: Lang }) {
   return (
     <form action={runSyncAction}>
-      <Submit />
+      <Submit lang={lang} />
     </form>
   );
 }

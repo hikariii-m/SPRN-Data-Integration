@@ -15,8 +15,8 @@ import { referralForm, type ReferralForm } from "@/lib/referrals";
 
 const state: { db: Db | null; client: PGlite | null } = { db: null, client: null };
 vi.mock("@/db/client", () => ({ getDb: () => state.db }));
-const acting = vi.hoisted(() => ({ role: "OFFICER" as "OFFICER" | "MANAGER" }));
-vi.mock("@/lib/session", () => ({ getRole: async () => acting.role }));
+const acting = vi.hoisted(() => ({ role: "OFFICER" as "OFFICER" | "MANAGER", lang: "en" as "en" | "ms" }));
+vi.mock("@/lib/session", () => ({ getRole: async () => acting.role, getLang: async () => acting.lang }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 beforeEach(async () => {

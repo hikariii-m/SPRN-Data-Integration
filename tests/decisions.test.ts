@@ -20,8 +20,8 @@ import { decisionForm } from "@/lib/decisions";
 
 const state: { db: Db | null; client: PGlite | null } = { db: null, client: null };
 vi.mock("@/db/client", () => ({ getDb: () => state.db }));
-const acting = vi.hoisted(() => ({ role: "MANAGER" as "OFFICER" | "MANAGER" }));
-vi.mock("@/lib/session", () => ({ getRole: async () => acting.role }));
+const acting = vi.hoisted(() => ({ role: "MANAGER" as "OFFICER" | "MANAGER", lang: "en" as "en" | "ms" }));
+vi.mock("@/lib/session", () => ({ getRole: async () => acting.role, getLang: async () => acting.lang }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), cache: <T,>(fn: T) => fn }));
 

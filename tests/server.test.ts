@@ -29,8 +29,8 @@ vi.mock("next/navigation", () => ({
   },
 }));
 const revalidated: string[] = [];
-const acting = vi.hoisted(() => ({ role: "OFFICER" as "OFFICER" | "MANAGER" }));
-vi.mock("@/lib/session", () => ({ getRole: async () => acting.role }));
+const acting = vi.hoisted(() => ({ role: "OFFICER" as "OFFICER" | "MANAGER", lang: "en" as "en" | "ms" }));
+vi.mock("@/lib/session", () => ({ getRole: async () => acting.role, getLang: async () => acting.lang }));
 vi.mock("next/cache", () => ({ revalidatePath: (p: string) => revalidated.push(p) }));
 // React's request cache would keep the first test's records for the whole file.
 vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), cache: <T,>(fn: T) => fn }));
