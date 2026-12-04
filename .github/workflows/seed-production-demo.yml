@@ -1,0 +1,64 @@
+name: Seed production with demo data
+
+# Run by hand only (Actions tab → "Seed production with demo data" → Run
+# workflow), once, after "Migrate production database". Loads the 12 made-up
+# demo tenants (src/data/seed.ts: synthetic names, masked SYN- IC references,
+# no real data; house rule 6) so the live site can be demonstrated.
+# The owner approved this one-off seed in chat (ticket 10, decision E; house rule 8).
+#
+# All or nothing: with SEED_REQUIRE_EMPTY=1 the seed refuses, and changes
+# nothing, unless units, quarter inputs, sync runs, snapshots and the audit log
+# are all empty. So it can load the demo once; a second run is refused.
+# The seeded history (5 earlier audit entries, Q1-Q3 sync runs) is permanent:
+# the audit log cannot be edited or deleted, and production is never reset.
+#
+# Uses the same secret and "production" environment as the migration workflow.
+# The "main only" checks below live in this file, which a branch could edit, so
+# the real guard is the environment: Settings → Environments → production →
+# Deployment branches and tags: "Selected" → main only, plus a required reviewer.
+# Shares the migrate workflow's concurrency group so the two never run at once
+# (GitHub then keeps one queued run per group: start one, let it finish, then the other).
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "seed production demo" to confirm'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate-production
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Check confirmation
+        if: ${{ github.event.inputs.confirm != 'seed production demo' }}
+        run: |
+          echo "Confirmation text did not match; nothing was run."
+          exit 1
+      - name: Refuse anything but main
+        if: ${{ github.ref != 'refs/heads/main' }}
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          echo "Run this from main only (got $REF)."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Seed the synthetic demo tenants
+        run: npm run db:seed
+        env:
+          ALLOW_SEED: "1"
+          SEED_REQUIRE_EMPTY: "1"
+          DATABASE_URL_UNPOOLED: ${{ secrets.PRODUCTION_DATABASE_URL_UNPOOLED }}

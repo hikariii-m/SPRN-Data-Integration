@@ -13,6 +13,7 @@ import { loadPendingOverride, type PendingOverride } from "@/db/overrides";
 import { loadReferrals, type StoredReferral } from "@/db/referrals";
 import { loadAlertsForQuarter, loadDecidedAlerts, loadOpenAlerts, loadSyncInfo, type StoredAlert } from "@/db/syncInfo";
 import { getDb } from "@/db/client";
+import { describeError } from "@/db/connect";
 import { loadTenantData } from "@/db/tenants";
 import { en, type Dict } from "@/i18n/en";
 import { describeAudit, formatAuditTime, type ActorRole } from "@/lib/audit";
@@ -20,9 +21,24 @@ import { FLAG_ORDER, formatSen } from "@/lib/flags";
 import { buildHistory } from "@/lib/history";
 import type { AuditEntry, FlagStatus, ManagerAlert, TenantRecord } from "@/types/sprn";
 
+/**
+ * Runs one database read for a page. If it fails, only the safe one-line
+ * description is logged (code, constraint, message: never the query or its
+ * values, which can hold tenant names), and the page gets a plain error with no
+ * database error attached, so Next.js cannot log the values either (ticket 10).
+ */
+export async function safeRead<T>(label: string, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (err) {
+    console.error(`[read] ${label} failed:`, describeError(err));
+    throw new Error(`Page data could not be read (${label}).`);
+  }
+}
+
 /** One database read per request, shared by the layout and the page. Saved results only (decision A, ticket 4). */
 export const getRecords = cache(async (): Promise<TenantRecord[]> => {
-  const data = await loadTenantData(getDb());
+  const data = await safeRead("tenants", () => loadTenantData(getDb()));
   const records: TenantRecord[] = [];
   for (const { profile, inputs, snapshots, display } of data) {
     const stored = new Set(snapshots.map((s) => s.quarter));
@@ -44,7 +60,7 @@ export const getRecords = cache(async (): Promise<TenantRecord[]> => {
 });
 
 /** The latest finished sync and the one before it, for page headings. */
-export const getSyncInfo = cache(() => loadSyncInfo(getDb()));
+export const getSyncInfo = cache(() => safeRead("sync info", () => loadSyncInfo(getDb())));
 
 /** Routes are keyed on the unit code, lower-cased (e.g. ls2-a-03-07). */
 const UNIT_ID = /^ls2-[a-z]-\d{2}-\d{2}$/;
@@ -120,7 +136,7 @@ function toAlert(row: StoredAlert, r: TenantRecord, t: Dict): ManagerAlert {
 /** The alerts a given sync raised, whatever has happened to them since. */
 export async function getSyncAlerts(quarter: string, t: Dict = en): Promise<ManagerAlert[]> {
   const byId = new Map((await getRecords()).map((r) => [r.tenant.id, r]));
-  return (await loadAlertsForQuarter(getDb(), quarter)).flatMap((row) => {
+  return (await safeRead("sync alerts", () => loadAlertsForQuarter(getDb(), quarter))).flatMap((row) => {
     const r = byId.get(row.unitCode.toLowerCase());
     return r ? [toAlert(row, r, t)] : [];
   });
@@ -129,7 +145,7 @@ export async function getSyncAlerts(quarter: string, t: Dict = en): Promise<Mana
 /** Decided alerts, most recently decided first (the Manager centre's Decided tab). */
 export async function getDecidedAlerts(t: Dict = en): Promise<ManagerAlert[]> {
   const byId = new Map((await getRecords()).map((r) => [r.tenant.id, r]));
-  return (await loadDecidedAlerts(getDb())).flatMap((row) => {
+  return (await safeRead("decided alerts", () => loadDecidedAlerts(getDb()))).flatMap((row) => {
     const r = byId.get(row.unitCode.toLowerCase());
     return r ? [toAlert(row, r, t)] : [];
   });
@@ -139,7 +155,7 @@ export async function getAlerts(t: Dict = en): Promise<ManagerAlert[]> {
   const records = await getRecords();
   const byId = new Map(records.map((r) => [r.tenant.id, r]));
   const alerts: ManagerAlert[] = [];
-  for (const row of await loadOpenAlerts(getDb())) {
+  for (const row of await safeRead("open alerts", () => loadOpenAlerts(getDb()))) {
     const r = byId.get(row.unitCode.toLowerCase());
     if (r) alerts.push(toAlert(row, r, t));
   }
@@ -160,20 +176,20 @@ function toEntry(r: AuditRow, t: Dict): AuditEntry {
 /** The tenant's pending override request, if any. */
 export async function getPendingOverride(id: string): Promise<PendingOverride | null> {
   if (!UNIT_ID.test(id)) return null;
-  return loadPendingOverride(getDb(), id.toUpperCase());
+  return safeRead("pending override", () => loadPendingOverride(getDb(), id.toUpperCase()));
 }
 
 /** One tenant's referrals, newest first. */
 export async function getReferrals(id: string): Promise<StoredReferral[]> {
   if (!UNIT_ID.test(id)) return [];
-  return loadReferrals(getDb(), id.toUpperCase());
+  return safeRead("referrals", () => loadReferrals(getDb(), id.toUpperCase()));
 }
 
 export async function getAuditLog(t: Dict = en): Promise<AuditEntry[]> {
-  return (await loadAuditLog(getDb())).map((r) => toEntry(r, t));
+  return (await safeRead("audit log", () => loadAuditLog(getDb()))).map((r) => toEntry(r, t));
 }
 
 export async function getAuditForTenant(id: string, t: Dict = en): Promise<AuditEntry[]> {
   if (!UNIT_ID.test(id)) return [];
-  return (await loadAuditLog(getDb(), { unitCode: id.toUpperCase() })).map((r) => toEntry(r, t));
+  return (await safeRead("tenant audit log", () => loadAuditLog(getDb(), { unitCode: id.toUpperCase() }))).map((r) => toEntry(r, t));
 }

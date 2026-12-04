@@ -8,7 +8,9 @@ name: Migrate production database
 # (non-pooler) Neon connection string for the production branch's owner role.
 # The job uses the "production" environment. GitHub creates it on the first run
 # with no protection: add yourself as a required reviewer under
-# Settings → Environments → production, so every run waits for your approval.
+# Settings → Environments → production, so every run waits for your approval,
+# and set "Deployment branches and tags" to main only there: the "main only"
+# checks below live in this file, which a branch could edit.
 
 on:
   workflow_dispatch:
@@ -26,6 +28,7 @@ concurrency:
 
 jobs:
   migrate:
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     environment: production
     steps:

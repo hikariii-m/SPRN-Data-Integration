@@ -11,7 +11,8 @@ import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = dict(await getLang());
-  return { title: t.layout.title, description: t.layout.description };
+  // A prototype on synthetic data: keep it out of search engines.
+  return { title: t.layout.title, description: t.layout.description, robots: { index: false, follow: false } };
 }
 
 // Every page reads the database at request time, never at build time (CI and

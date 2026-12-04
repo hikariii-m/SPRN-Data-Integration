@@ -1,6 +1,7 @@
 // Loads the 12 synthetic tenants (src/data/seed.ts) into units, tenants and
 // household_members, and the earlier audit entries into audit_log. Converts ringgit to integer sen and ages to birth years.
-// Never runs against production (DATABASE.md, "Seed and demo").
+// Never runs in a Vercel production build. Production gets the demo data only
+// through the owner-run "Seed production with demo data" GitHub Action (ticket 10, E).
 
 import { count, eq } from "drizzle-orm";
 import { AGE_REFERENCE_YEAR, type SeedAuditEntry } from "@/data/seed";
@@ -83,9 +84,9 @@ export function snapshotRow(s: SnapshotValues, tenantId: string, syncRunId: stri
 }
 
 /**
- * Throws unless seeding is clearly allowed: a Vercel preview, or a person
- * running it by hand against a Neon branch with ALLOW_SEED=1. Production is
- * always refused, even with ALLOW_SEED.
+ * Throws unless seeding is clearly allowed: a Vercel preview, or a deliberate
+ * run with ALLOW_SEED=1 (by hand against a Neon branch, or the owner-run
+ * production demo workflow). A Vercel production build is always refused.
  */
 export function assertSeedAllowed(env: Env = process.env): void {
   if (env.VERCEL_ENV === "production") throw new Error("Refusing to seed: VERCEL_ENV is production.");
@@ -98,15 +99,27 @@ export function assertSeedAllowed(env: Env = process.env): void {
  * Loads the demo data in one transaction. Each part is skipped if its table
  * already has rows, so a preview rebuild after a new migration adds only what
  * is new (e.g. the audit entries on a branch seeded before ticket 2).
+ * With `requireEmpty` (the production demo seed, ticket 10) it refuses, and
+ * changes nothing, unless every table it writes is empty: all or nothing.
  */
 export async function seedDatabase(
   db: Db,
   seeds: TenantSeed[],
   pastAudit: SeedAuditEntry[] = [],
   syncs: readonly { quarter: string; at: string }[] = [],
+  options: { requireEmpty?: boolean } = {},
 ): Promise<{ tenants: number; quarterInputs: number; snapshots: number; auditEntries: number }> {
   const rows = seeds.map(toSeedRows);
   return db.transaction(async (tx) => {
+    if (options.requireEmpty) {
+      const tables = { units, quarter_inputs: quarterInputs, sync_runs: syncRuns, flag_snapshots: flagSnapshots, audit_log: auditLog };
+      const filled: string[] = [];
+      for (const [name, table] of Object.entries(tables)) {
+        const [{ n }] = await tx.select({ n: count() }).from(table);
+        if (n > 0) filled.push(name);
+      }
+      if (filled.length) throw new Error(`Refusing to seed: the database already has data (${filled.join(", ")}). Nothing was changed.`);
+    }
     let tenantCount = 0;
     const [{ n: unitCount }] = await tx.select({ n: count() }).from(units);
     if (unitCount === 0) {

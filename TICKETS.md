@@ -17,8 +17,8 @@ different model (Sonnet) → fix → owner merges.
 | 6 | Override requests: reason required, raises a Manager alert, one pending per tenant, decision lives on the alert | Done |
 | 7 | Manager decisions: conditional update, comment required to reject, prepared actions (hardship → rent restructuring plan), approved overrides change the displayed flag, referrals follow it, outdated overrides cannot be approved | Done |
 | 8 | Role switch enforced on the server (toggle, no sign-in); warning on sync alerts for a tenant shown with an approved override | Done |
-| 9 | Bahasa Malaysia / English switch on every screen | In review |
-| 10 | Errors and logging pass (log error code, constraint and message only: drizzle errors carry SQL parameters); security checklist (book 4.4); smoke test (book 4.12) | |
+| 9 | Bahasa Malaysia / English switch on every screen | Done |
+| 10 | Errors and logging pass (log error code, constraint and message only: drizzle errors carry SQL parameters); security checklist (book 4.4); smoke test (book 4.12) | In review |
 
 ## Owner decisions so far
 - Build in web chats (no local machine); package installs allowed in Claude's network settings.
@@ -27,7 +27,8 @@ different model (Sonnet) → fix → owner merges.
 - Sonnet reviews each ticket's diff; the builder never reviews itself.
 - Vertical slices, in the order above.
 - Production is migrated only by the manual "Migrate production database" GitHub Action (secret
-  `PRODUCTION_DATABASE_URL_UNPOOLED`); it is never seeded.
+  `PRODUCTION_DATABASE_URL_UNPOOLED`). It is seeded with the synthetic demo data only through the owner-run
+  "Seed production with demo data" Action (ticket 10, decision E).
 - Neon keeps two branches: `main` (production) and `preview` (shared by all previews; guarded against pointing at
   production).
 - Screens default to English, with a BM | EN switch in the header (cookie, no audit entry). BM terms chosen by the
