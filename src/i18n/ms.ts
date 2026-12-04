@@ -36,10 +36,10 @@ export const ms: Dict = {
   layout: {
     title: "SPRN · Integrasi Sosioekonomi (MVP)",
     description: "Pemantauan penyewaan dan integriti peruntukan bagi PPR di bawah JPN. Prototaip dengan data sintetik.",
-    banner:
-      "Prototaip dengan data sintetik sahaja. Tiada data penyewa sebenar atau nombor MyKAD. Semua tindakan di sini disimpan dan diaudit. Suis peranan menunjukkan siapa yang bertindak; ia bukan log masuk.",
-    appName: "SPRN · Integrasi Sosioekonomi",
-    siteSubtitle: (site) => `${site} · Set data model MVP`,
+    prototypeNote:
+      "Prototaip dengan data sintetik sahaja: tiada data penyewa sebenar atau nombor MyKAD. Semua tindakan disimpan dan diaudit. Suis peranan menunjukkan siapa yang bertindak; ia bukan log masuk.",
+    appShort: "SPRN",
+    appSub: "Integrasi Sosioekonomi",
     navLabel: "Utama",
     nav: { dashboard: "Papan pemuka", sync: "Hasil Kemaskini Data", manager: "Pusat Pengurusan", audit: "Log audit" },
     actingAs: "Bertindak sebagai",
@@ -127,7 +127,8 @@ export const ms: Dict = {
 
   dashboard: {
     title: "Papan pemuka operasi",
-    subtitle: (quarter, at, units) => `Suku tahun ${quarter} · Kemaskini Data terakhir ${at} · ${units} unit dalam sampel`,
+    eyebrow: (site, quarter) => `${site} · Suku tahun ${quarter}`,
+    lastSynced: (at, units) => `Kemaskini Data terakhir ${at} · ${units} unit dalam sampel`,
     notSynced: "Belum ada suku tahun yang menjalani Kemaskini Data",
     viewLastSync: "Lihat hasil Kemaskini Data terakhir",
     officerRunsSync: "Pegawai menjalankan Kemaskini Data suku tahunan.",
@@ -136,6 +137,12 @@ export const ms: Dict = {
     changeSince: (delta, q) => `${delta} sejak ${q}`,
     arrearsShort: (amount, n) => `${amount} · ${n} bln`,
     noChange: "Tiada perubahan",
+    distributionTitle: "Taburan status",
+    distributionNote: (units) => `Keputusan enjin · ${units} unit`,
+    changedSummary: (n) => (n === 0 ? "Tiada penyewa yang berubah status pada suku tahun ini." : `${n} penyewa berubah status pada suku tahun ini.`),
+    waitingTitle: "Menunggu Pengurus Perumahan",
+    openCentre: "Buka Pusat Pengurusan",
+    noWaiting: "Tiada kes menunggu. Semua telah diputuskan.",
   },
 
   register: {

@@ -1,44 +1,100 @@
 @import "tailwindcss";
 
+/*
+ * Ticket 11 design tokens: "calm government" palette (soft blue and grey),
+ * Inter served from our own site. The accent follows "Acting as": Slate Blue
+ * for the Officer, Deep Teal for the Housing Manager (body[data-role]).
+ * The older token names (teal, navy, line, ...) map onto the new palette, so
+ * screens not yet redesigned still match.
+ */
+:root {
+  --accent: #385b78;
+  --accent-strong: #2e4c64;
+  --accent-tint: #edf3f7;
+  --accent-border: #d5e1ea;
+  --accent-glow: rgb(56 91 120 / 0.22);
+}
+
+body[data-role="MANAGER"] {
+  --accent: #1f6b6f;
+  --accent-strong: #17575a;
+  --accent-tint: #e5f1f0;
+  --accent-border: #bfdcda;
+  --accent-glow: rgb(31 107 111 / 0.24);
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-tint: var(--accent-tint);
+  --color-accent-border: var(--accent-border);
+
+  /* Older names, kept for screens redesigned in 11b. */
+  --color-teal: var(--accent);
+  --color-teal-dark: var(--accent-strong);
+  --color-teal-soft: var(--accent-tint);
+}
+
 @theme {
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-slate-blue: #385b78;
+  --color-dusty: #a9c1d2;
+  --color-ice: #edf3f7;
+  --color-kpkt: #d71920; /* also read as var(--color-kpkt) by the nav marker: see @theme static below */
 
-  --color-navy: #0f2a3d;
-  --color-navy-2: #1c3d54;
-  --color-navy-muted: #b8c7d3;
-  --color-teal: #0f5c5c;
-  --color-teal-dark: #0a4040;
-  --color-teal-soft: #f2f9f8;
-  --color-ink: #14213d;
-  --color-muted: #4a5a6a;
-  --color-faint: #6b7a89;
-  --color-line: #dde3e9;
+  --color-navy: #303c48;
+  --color-navy-2: #385b78;
+  --color-navy-muted: #a9c1d2;
+  --color-ink: #303c48;
+  /* Secondary text, dark enough for 4.5:1 on white, canvas and both accent tints. */
+  --color-muted: #5b6a79;
+  --color-faint: #5f6e7d;
+  --color-ink-soft: #4b5b6a;
+  --color-line: #e3ebf1;
   --color-line-soft: #eef2f5;
-  --color-canvas: #f4f6f8;
+  --color-canvas: #f9fafb;
 
-  --color-flag-green: #2e7d32;
-  --color-flag-green-bg: #e7f4ea;
-  --color-flag-green-fg: #1e5b2a;
-  --color-flag-yellow: #c9a100;
-  --color-flag-yellow-bg: #fbf3d5;
-  --color-flag-yellow-fg: #6b5200;
-  --color-flag-amber: #e06a1b;
-  --color-flag-amber-bg: #fdebdd;
-  --color-flag-amber-fg: #8a3a0b;
-  --color-flag-purple: #7c3aed;
-  --color-flag-purple-bg: #efe8fb;
-  --color-flag-purple-fg: #4b1f9e;
-  --color-flag-red: #dc2626;
-  --color-flag-red-bg: #fce7e7;
-  --color-flag-red-fg: #8f1d1d;
+  --color-flag-green: #5e9e80;
+  --color-flag-green-bg: #e7f2ec;
+  --color-flag-green-fg: #2f6b52;
+  --color-flag-yellow: #c9a93a;
+  --color-flag-yellow-bg: #f8f1d8;
+  --color-flag-yellow-fg: #7a6210;
+  --color-flag-amber: #d08a4a;
+  --color-flag-amber-bg: #f9eadb;
+  --color-flag-amber-fg: #8f4f17;
+  --color-flag-purple: #8c7bc0;
+  --color-flag-purple-bg: #eeeaf6;
+  --color-flag-purple-fg: #5a4a8c;
+  --color-flag-red: #c25b5b;
+  --color-flag-red-bg: #f8e6e6;
+  --color-flag-red-fg: #9b2c2c;
+
+  --shadow-card: 0 1px 2px rgb(48 60 72 / 0.04);
+  --shadow-soft: 0 8px 24px rgb(56 91 120 / 0.06);
 }
 
 body {
-  background: var(--color-canvas);
+  background: linear-gradient(180deg, var(--color-ice) 0px, var(--color-canvas) 420px) no-repeat, var(--color-canvas);
   color: var(--color-ink);
 }
 
+@theme static {
+  /* Always emitted, because the nav's active marker reads it through var(). */
+  --color-kpkt-line: #d71920;
+}
+
+@layer base {
+  /* In the base layer, so a utility such as outline-none can still override it. */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
 dialog::backdrop {
-  background: rgb(15 42 61 / 0.55);
+  background: rgb(48 60 72 / 0.45);
+  backdrop-filter: blur(2px);
 }

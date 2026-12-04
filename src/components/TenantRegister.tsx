@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { FlagBadge } from "@/components/FlagBadge";
+import { SearchIcon } from "@/components/icons";
 import { FLAG_ORDER } from "@/lib/flags";
 import { dict, type Lang } from "@/i18n";
 import type { FlagStatus } from "@/types/sprn";
@@ -20,7 +21,7 @@ export interface RegisterRow {
   change: string;
 }
 
-const inputClass = "h-10 rounded-lg border border-[#c9d3dc] bg-white px-3 text-sm";
+const inputClass = "h-10 rounded-[10px] border border-accent-border bg-white px-3 text-sm text-ink";
 
 export function TenantRegister({
   rows,
@@ -56,20 +57,23 @@ export function TenantRegister({
   }, [rows, query, block, flag]);
 
   return (
-    <section aria-labelledby="register-title" className="flex flex-col rounded-xl border border-line bg-white">
-      <div className="flex flex-wrap items-end gap-3 border-b border-line-soft px-5 py-4">
-        <h2 id="register-title" className="flex-1 basis-48 self-center text-[17px] font-semibold">
+    <section aria-labelledby="register-title" className="flex flex-col overflow-hidden rounded-[18px] border border-line bg-white shadow-card">
+      <div className="flex flex-wrap items-end gap-3 px-6 py-5">
+        <h2 id="register-title" className="mr-auto self-center text-[17px] font-semibold">
           {t.register.title}
         </h2>
         <label className="flex flex-col gap-1 text-xs text-muted">
           {t.register.search}
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t.register.searchPlaceholder}
-            className={`${inputClass} w-60`}
-          />
+          <span className="flex h-10 w-60 items-center gap-2 rounded-[10px] border border-accent-border bg-canvas px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
+            <SearchIcon className="flex-none text-muted" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.register.searchPlaceholder}
+              className="w-full bg-transparent text-sm text-ink outline-none"
+            />
+          </span>
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">
           {t.register.block}
@@ -95,46 +99,46 @@ export function TenantRegister({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] border-collapse text-sm">
           <thead>
-            <tr className="bg-[#f7f9fa] text-left text-xs text-muted">
-              <th scope="col" className="px-5 py-2.5 font-medium">{t.common.unit}</th>
+            <tr className="bg-canvas text-left text-xs text-muted">
+              <th scope="col" className="px-6 py-3 font-medium">{t.common.unit}</th>
               <th scope="col" className="px-3 py-2.5 font-medium">{t.common.tenant}</th>
               <th scope="col" className="px-3 py-2.5 font-medium">{t.register.household}</th>
               <th scope="col" className="px-3 py-2.5 text-right font-medium">{t.register.pchiPerMonth}</th>
               <th scope="col" className="px-3 py-2.5 text-right font-medium">{t.register.arrears}</th>
               <th scope="col" className="px-3 py-2.5 font-medium">{t.register.flag}</th>
               <th scope="col" className="px-3 py-2.5 font-medium">{t.register.thisQuarter}</th>
-              <th scope="col" className="px-5 py-2.5"><span className="sr-only">{t.common.action}</span></th>
+              <th scope="col" className="px-6 py-3"><span className="sr-only">{t.common.action}</span></th>
             </tr>
           </thead>
           <tbody>
             {visible.map((r) => (
-              <tr key={r.id} className="border-t border-line-soft">
-                <td className="px-5 py-3 font-mono text-[13px]">{r.unit}</td>
-                <td className="px-3 py-3">{r.name}</td>
-                <td className="px-3 py-3 text-muted">{r.household}</td>
-                <td className="px-3 py-3 text-right font-mono text-[13px]">{r.pchi}</td>
-                <td className={`px-3 py-3 text-right font-mono text-[13px] ${r.arrears ? "" : "text-faint"}`}>
+              <tr key={r.id} className="border-t border-line-soft transition-colors hover:bg-accent-tint/50">
+                <td className="whitespace-nowrap px-6 py-3.5 text-[13px] tabular-nums text-ink-soft">{r.unit}</td>
+                <td className="px-3 py-3.5 font-medium">{r.name}</td>
+                <td className="px-3 py-3.5 text-muted">{r.household}</td>
+                <td className="px-3 py-3.5 text-right tabular-nums">{r.pchi}</td>
+                <td className={`px-3 py-3.5 text-right tabular-nums ${r.arrears ? "" : "text-faint"}`}>
                   {r.arrears ?? "—"}
                 </td>
-                <td className="px-3 py-3"><FlagBadge flag={r.flag} lang={lang} />{r.overridden && <span className="ml-1.5 text-xs text-muted">{t.register.override}</span>}</td>
-                <td className="px-3 py-3 text-[13px] text-muted">{r.change}</td>
-                <td className="px-5 py-3 text-right">
-                  <Link href={`/tenants/${r.id}`} className="inline-block px-1 py-2.5 font-medium text-teal no-underline hover:text-teal-dark">
-                    {t.common.openDossier}<span className="sr-only">{t.common.forTenant(r.name)}</span>
+                <td className="px-3 py-3.5"><FlagBadge flag={r.flag} lang={lang} />{r.overridden && <span className="ml-1.5 text-xs text-muted">{t.register.override}</span>}</td>
+                <td className="px-3 py-3.5 text-[13px] text-muted">{r.change}</td>
+                <td className="px-6 py-3.5 text-right">
+                  <Link href={`/tenants/${r.id}`} className="inline-block px-1 py-2.5 text-[13px] font-semibold text-accent no-underline hover:text-accent-strong">
+                    {t.common.openDossier} <span aria-hidden="true">→</span><span className="sr-only">{t.common.forTenant(r.name)}</span>
                   </Link>
                 </td>
               </tr>
             ))}
             {visible.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-5 py-10 text-center text-muted">{t.register.noMatch}</td>
+                <td colSpan={8} className="px-6 py-10 text-center text-muted">{t.register.noMatch}</td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
 
-      <div className="flex flex-wrap justify-between gap-2 border-t border-line-soft px-5 py-3 text-[13px] text-muted">
+      <div className="flex flex-wrap justify-between gap-2 border-t border-line-soft px-6 py-3.5 text-[13px] text-muted">
         <span>{t.register.showing(visible.length, rows.length)}</span>
         <span>{t.register.limit(limitLabel)}</span>
       </div>

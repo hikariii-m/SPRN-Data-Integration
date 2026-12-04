@@ -151,7 +151,8 @@ export async function getDecidedAlerts(t: Dict = en): Promise<ManagerAlert[]> {
   });
 }
 
-export async function getAlerts(t: Dict = en): Promise<ManagerAlert[]> {
+/** Open alerts. Cached per request: the layout and the dashboard ask for the same list (same `t`). */
+export const getAlerts = cache(async (t: Dict = en): Promise<ManagerAlert[]> => {
   const records = await getRecords();
   const byId = new Map(records.map((r) => [r.tenant.id, r]));
   const alerts: ManagerAlert[] = [];
@@ -160,7 +161,7 @@ export async function getAlerts(t: Dict = en): Promise<ManagerAlert[]> {
     if (r) alerts.push(toAlert(row, r, t));
   }
   return alerts;
-}
+});
 
 function toEntry(r: AuditRow, t: Dict): AuditEntry {
   return {

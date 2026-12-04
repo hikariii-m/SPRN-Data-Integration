@@ -17,11 +17,11 @@ export function FlagBadge({
   const words = dict(lang).flags[flag];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full font-medium ${f.badge} ${
-        size === "md" ? "px-3 py-1 text-[13px]" : "px-2.5 py-0.5 text-xs"
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full ${f.badge} ${
+        size === "md" ? "px-3 py-1 text-[13px] font-semibold" : "px-2.5 py-[3px] text-xs font-semibold"
       }`}
     >
-      <span aria-hidden="true" className={`size-2 rounded-full ${f.dot}`} />
+      <span aria-hidden="true" className={`size-1.5 rounded-full ${f.dot}`} />
       {words.label}
       {withCategory && <span className="font-normal">· {words.category}</span>}
     </span>

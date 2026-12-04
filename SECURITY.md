@@ -30,7 +30,7 @@ Re-check this list before any real tenant data is used (architecture.md §8.5: s
 - **Dependencies.** `npm audit --omit=dev` reports 0 vulnerabilities. The PostCSS copy inside Next.js was pinned to a fixed version (`overrides` in `package.json`).
 - **Dev-only advisories (accepted risk).** Remaining advisories are moderate and affect only development tools (Vitest, and drizzle-kit's esbuild). These never run on Vercel, and fixing them needs major-version upgrades.
 
-- **Fonts (noted).** The IBM Plex fonts load from Google Fonts on each visit, so Google sees visitors' IP addresses. Self-hosting them (`next/font`) would avoid that; revisit before real users.
+- **Fonts (fixed in ticket 11a).** Inter is served from our own site (`@fontsource-variable/inter`), so no request goes to Google Fonts.
 - **Search engines.** Every page asks search engines not to index it.
 - **Production demo data (decision E).** The synthetic seed in production is permanent, because the audit log cannot be edited or deleted and production is never reset. The seed is all or nothing and refuses a database that already has data. Its workflow runs only from `main`, which is enforced by the `production` environment's branch rule and required reviewer.
 

@@ -12,7 +12,7 @@ function Submit({ lang }: { lang: Lang }) {
       type="submit"
       disabled={pending}
       aria-busy={pending}
-      className="inline-flex h-11 items-center gap-2 rounded-lg bg-teal px-4 text-sm font-medium text-white hover:bg-teal-dark disabled:cursor-wait disabled:opacity-70"
+      className="inline-flex h-11 items-center gap-2 rounded-xl bg-accent px-[18px] text-sm font-semibold text-white shadow-[0_6px_16px_var(--accent-glow)] hover:bg-accent-strong disabled:cursor-wait disabled:opacity-70"
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={pending ? "animate-spin" : undefined}>
         <path d="M20 11a8 8 0 0 0-14.9-4M4 13a8 8 0 0 0 14.9 4" />
